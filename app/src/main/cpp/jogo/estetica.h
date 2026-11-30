@@ -294,10 +294,11 @@ static void est_passar_musica(void) {
 
 /* MUTAR MÚSICA: liga/desliga o som (a música continua "rodando" em silêncio) */
 #define EST_VOLUME_MAX 1.0f     /* a barra vai de 0 a 100% */
-/* VOLUME geral: a barra mostra 0% a 100%, mas o GANHO real do som vai de 300% (barra em 0%) a 600% (barra em 100%):
- * ganho = 3 + 3*barra (acima do normal o som estoura/distorce). O botão Mutar zera tudo. */
-static float est_volume = 0.0f;
-#define EST_GANHO(b) (3.0f + 3.0f * (b))
+/* VOLUME geral: a barra mostra 0% a 100% e o GANHO real do som vai de 0x (barra em 0%) até 6x = 600% (barra em 100%):
+ * ganho = 6 * barra. Em 50% o ganho é 300%. Acima de ~1/3 da barra o som já começa a estourar (distorcer).
+ * (Com o piso em 300% o som ficava estourado em qualquer ponto e a barra parecia não fazer nada.) */
+static float est_volume = 0.5f;
+#define EST_GANHO(b) (6.0f * (b))
 
 static void est_aplicar_volume(void) {
     if (est_audio_ok) SetMasterVolume(est_mudo ? 0.0f : EST_GANHO(est_volume));
@@ -609,7 +610,7 @@ static void est_iniciar(void) {
 
     InitAudioDevice();
     est_audio_ok = IsAudioDeviceReady();
-    est_aplicar_volume(); /* volume inicial: barra em 0% = ganho de 300% */
+    est_aplicar_volume(); /* volume inicial: barra em 50% = ganho de 300% */
     if (est_audio_ok) {
         est_listar_musicas();
         if (est_mus_n > 0) {

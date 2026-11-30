@@ -38,6 +38,7 @@ void carregarCaderneta(ArvAVL *Caderneta){
 }
 
 void salvarCaderneta(ArvAVL *Caderneta){
+    if (ui_pular_cadastro) return; //código secreto: partida sem registro, não grava nada
     FILE *arquivo= fopen(arquivoCaderneta, "w"); //abre o arquivo e le os dados existentes
 
     if(arquivo==NULL){ //se nao tiver conseguido abrir o arquivo
@@ -83,7 +84,14 @@ void perguntaNomeJogador(ArvAVL *Caderneta, char Nome[], int num,tp_fila Jogador
     *personagem = -1;
 
     for (;;) { //repete a pergunta ate que um nome valido seja escolhido
-        ui_nome_personagem(titulo, dica, Nome, 40, personagem, ocupados);
+        if (!ui_pular_cadastro) ui_nome_personagem(titulo, dica, Nome, 40, personagem, ocupados);
+        if (ui_pular_cadastro) { //código secreto (cima cima baixo baixo): pula o cadastro com nome e personagem automáticos
+            snprintf(Nome, 40, "jogador%d", num);
+            int livres[PERS_N], nl = 0;
+            for (int i = 0; i < PERS_N; i++) if (!ocupados[i]) livres[nl++] = i;
+            *personagem = nl > 0 ? livres[rand() % nl] : 0;
+            break; //sem registro: o nome temporário NÃO entra na caderneta
+        }
         for (int i = 0; Nome[i] != '\0'; i++) {
             Nome[i] = tolower((unsigned char)Nome[i]);
         }

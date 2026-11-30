@@ -132,6 +132,7 @@ int main(void) {
 
     int sair = 0;
     while (!sair) {
+        ui_pular_cadastro = 0; // o código secreto (partida sem registro) só vale até voltar ao menu
         switch (ui_menu_principal()) {
             case UI_MENU_JOGAR:     jogar(CADERNETA);                 break;
             case UI_MENU_COMO:      ui_como_jogar();                  break;

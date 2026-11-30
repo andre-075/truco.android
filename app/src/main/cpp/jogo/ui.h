@@ -667,7 +667,13 @@ static void ui_define_assentos(tp_fila *f) {
     g_ui.assentosOk = 1;
 }
 
+/* CÓDIGO SECRETO: na tela de cadastro, CIMA CIMA BAIXO BAIXO pula o cadastro (os jogadores ficam como
+ * "jogador1".."jogador4" com personagens sorteados). Vale para os 4 jogadores e zera a cada novo jogo. */
+static int ui_codigo_pos = 0; /* (a flag ui_pular_cadastro fica em plataforma.h) */
+
 static void ui_reset_jogo(void) {
+    ui_pular_cadastro = 0;
+    ui_codigo_pos = 0;
     pers_para();
     memset(&g_ui, 0, sizeof g_ui);
     g_ui.cartaSolta = -1;
@@ -868,6 +874,15 @@ static void ui_nome_personagem(const char *titulo, const char *dica, char *buf, 
     int editando = 1; /* começa digitando o nome no teclado da tela */
 #endif
     for (;;) {
+        { /* código secreto CIMA CIMA BAIXO BAIXO: pula o cadastro */
+            static const int seq[4] = {KEY_UP, KEY_UP, KEY_DOWN, KEY_DOWN};
+            int tecla = IsKeyPressed(KEY_UP) ? KEY_UP : (IsKeyPressed(KEY_DOWN) ? KEY_DOWN : 0);
+            if (tecla) {
+                if (tecla == seq[ui_codigo_pos]) ui_codigo_pos++;
+                else ui_codigo_pos = (tecla == KEY_UP) ? 1 : 0;
+                if (ui_codigo_pos >= 4) { ui_codigo_pos = 0; ui_pular_cadastro = 1; buf[0] = 0; return; }
+            }
+        }
         int ok = 0;
         Rectangle p = {190, 30, 900, 660};
         est_begin();
@@ -977,10 +992,10 @@ static int ui_skill_check(void) {
             float antes = ang; /* posição que o jogador estava VENDO (frame anterior) */
             ang = a0 + vel * (t > espera ? (float)(t - espera) : 0.0f);
             if (t > espera) {
-                /* tolerância: a agulha anda vários graus por frame, então vale tudo que ela cruzou entre o frame
-                 * que o jogador viu e este, mais uma folga nas bordas da zona amarela */
-                float tol = 4.0f + vel * 0.012f;
-                if (apertou) { resultado = (antes <= ini + larg + tol && ang >= ini - tol) ? 1 : 0; tfim = t; }
+                /* vale o que o jogador estava VENDO na hora do toque (a posição do frame anterior), com uma folga
+                 * mínima de 2 graus (a espessura da agulha). A agulha para onde o jogador a viu. */
+                const float tol = 2.0f;
+                if (apertou) { ang = antes; resultado = (antes >= ini - tol && antes <= ini + larg + tol) ? 1 : 0; tfim = t; }
                 else if (ang > ini + larg + tol) { resultado = 0; tfim = t; } /* a agulha passou direto */
             }
         }

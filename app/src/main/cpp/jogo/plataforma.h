@@ -17,6 +17,10 @@
   #define TRUCO_TOQUE 1 /* tela de toque: teclado virtual e botão Voltar */
 #endif
 
+/* Código secreto (cima cima baixo baixo na tela de cadastro): enquanto ligado, o jogo NÃO salva nada
+ * (nem caderneta nem mural), porque os jogadores "jogador1..4" são temporários. Desliga ao voltar ao menu. */
+static int ui_pular_cadastro = 0;
+
 /* Caminho de um arquivo de dados que o jogo LÊ E ESCREVE (mural.txt, caderneta.txt) */
 static const char *est_dados(const char *nome) {
     static char cam[600];

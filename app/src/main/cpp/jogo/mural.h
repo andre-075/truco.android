@@ -44,6 +44,7 @@ void carregarMural (tp_mural *mural){
 }
 
 void salvarMural (tp_mural mural){
+    if (ui_pular_cadastro) return; //código secreto: partida sem registro, não grava nada no mural
     //Função que salva as informações registradas para que não sejam perdidas (passagem por cópia):
     
     FILE *arquivo = fopen(arquivoMural, "w"); //abro o arquivo txt com o ponteiro arquivo para escrita de informações
