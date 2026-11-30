@@ -612,7 +612,6 @@ static void est_iniciar(void) {
     est_audio_ok = IsAudioDeviceReady();
     est_aplicar_volume(); /* volume inicial (barra no começo = 300%) */
     if (est_audio_ok) {
-        SetMasterVolume(1.0f);
         est_listar_musicas();
         if (est_mus_n > 0) {
             est_embaralhar_musicas();
