@@ -506,13 +506,12 @@ static void est_ajusta_canvas(void) {
     int sw = est_tela_w(), sh = est_tela_h();
     if (sw <= 0 || sh <= 0) return;
 #ifdef TRUCO_ANDROID
-    { /* a tela girou? refaz a área de desenho da raylib com o novo tamanho */
+    { /* a tela girou? faz o buffer de vídeo acompanhar o novo tamanho da janela */
         static int ultW = 0, ultH = 0;
         if (sw != ultW || sh != ultH) {
             ultW = sw; ultH = sh;
             ANativeWindow *w = GetAndroidApp() ? GetAndroidApp()->window : NULL;
-            if (w) ANativeWindow_setBuffersGeometry(w, 0, 0, 0); /* o buffer acompanha a janela */
-            SetupViewport(sw, sh);
+            if (w) ANativeWindow_setBuffersGeometry(w, 0, 0, 0);
         }
     }
 #endif
@@ -559,6 +558,17 @@ static void est_end(void) {
         float esc = sw / EST_LARGURA < sh / EST_ALTURA ? sw / EST_LARGURA : sh / EST_ALTURA;
         float dw = EST_LARGURA * esc, dh = EST_ALTURA * esc, ox = (sw - dw) / 2, oy = (sh - dh) / 2;
         BeginDrawing();
+#ifdef TRUCO_ANDROID
+        /* a raylib deixa a área de desenho no tamanho de quando o app abriu; refazemos a cada frame
+         * para o jogo acompanhar o giro da tela (EndTextureMode acabou de restaurar a antiga) */
+        rlDrawRenderBatchActive();
+        rlViewport(0, 0, (int)sw, (int)sh);
+        rlMatrixMode(RL_PROJECTION);
+        rlLoadIdentity();
+        rlOrtho(0, sw, sh, 0, 0.0, 1.0);
+        rlMatrixMode(RL_MODELVIEW);
+        rlLoadIdentity();
+#endif
         ClearBackground(BLACK);
         DrawTexturePro(est_alvo.texture, (Rectangle){0, 0, (float)EST_LARGURA, -(float)EST_ALTURA}, (Rectangle){ox, oy, dw, dh}, (Vector2){0, 0}, 0.0f, WHITE);
         SetMouseOffset((int)-ox, (int)-oy); /* o mouse continua valendo nas coordenadas do jogo */

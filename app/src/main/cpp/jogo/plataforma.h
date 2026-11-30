@@ -16,9 +16,9 @@
 #ifdef TRUCO_ANDROID
   #include <android/native_window.h>
   /* A raylib 5.5 não reage ao giro da tela no Android: ela fixa o tamanho lógico em InitWindow e
-   * só estica a imagem. Por isso o jogo abre com InitWindow(0,0) (tamanho real da tela) e, quando o
-   * celular gira, nós mesmos refazemos a área de desenho com SetupViewport (função interna do rcore.c). */
-  extern void SetupViewport(int width, int height);
+   * só estica a imagem. Por isso o jogo abre com InitWindow(0,0) (tamanho real da tela) e, a cada
+   * frame, nós mesmos ajustamos a área de desenho da tela usando o rlgl. */
+  #include "rlgl.h"
 #endif
 
 #if defined(TRUCO_ANDROID) || defined(TRUCO_TECLADO)
