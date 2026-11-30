@@ -112,7 +112,11 @@ int main(void) {
 #else
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT); // celular: tela cheia sempre, os arquivos ficam dentro do APK
 #endif
+#ifdef TRUCO_ANDROID
+    InitWindow(0, 0, "Truco - Bar do Pato"); // 0,0 = tamanho real da tela (necessário para o jogo girar)
+#else
     InitWindow(EST_LARGURA, EST_ALTURA, "Truco - Bar do Pato");
+#endif
 #ifndef TRUCO_ANDROID
     { Image ic = LoadImage("imagens/icone.png"); // ícone da janela e da barra de tarefas
       if (ic.data) { SetWindowIcon(ic); UnloadImage(ic); } }

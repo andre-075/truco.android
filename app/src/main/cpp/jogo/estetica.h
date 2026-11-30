@@ -94,6 +94,35 @@ static int  est_alvo_ok = 0;
 
 static void est_sair_agora(void);
 
+/* ---------------- TAMANHO REAL DA TELA / TOQUE ----------------
+ * No Android a superfície muda de tamanho quando o celular gira, mas a raylib não avisa:
+ * perguntamos direto para a janela nativa. O toque chega em coordenadas dessa superfície
+ * (SetMouseOffset/SetMouseScale não valem para toque), então convertemos à mão. */
+static float est_m_ox = 0, est_m_oy = 0, est_m_esc = 1;
+
+static int est_tela_w(void) {
+#ifdef TRUCO_ANDROID
+    ANativeWindow *w = GetAndroidApp() ? GetAndroidApp()->window : NULL;
+    if (w) { int v = ANativeWindow_getWidth(w); if (v > 0) return v; }
+#endif
+    return GetScreenWidth();
+}
+static int est_tela_h(void) {
+#ifdef TRUCO_ANDROID
+    ANativeWindow *w = GetAndroidApp() ? GetAndroidApp()->window : NULL;
+    if (w) { int v = ANativeWindow_getHeight(w); if (v > 0) return v; }
+#endif
+    return GetScreenHeight();
+}
+
+#ifdef TRUCO_ANDROID
+static Vector2 est_mouse(void) { /* toque -> coordenadas do jogo */
+    Vector2 p = GetTouchPosition(0);
+    return (Vector2){(p.x - est_m_ox) / est_m_esc, (p.y - est_m_oy) / est_m_esc};
+}
+#define GetMousePosition est_mouse
+#endif
+
 /* ===================================================================== */
 /*                               FONTES                                  */
 /* ===================================================================== */
@@ -474,8 +503,19 @@ static void est_controles_musica(void) {
 
 /* A tela girou? troca entre o formato deitado e o em pé (e refaz a textura onde o jogo é desenhado). */
 static void est_ajusta_canvas(void) {
-    int sw = GetScreenWidth(), sh = GetScreenHeight();
+    int sw = est_tela_w(), sh = est_tela_h();
     if (sw <= 0 || sh <= 0) return;
+#ifdef TRUCO_ANDROID
+    { /* a tela girou? refaz a área de desenho da raylib com o novo tamanho */
+        static int ultW = 0, ultH = 0;
+        if (sw != ultW || sh != ultH) {
+            ultW = sw; ultH = sh;
+            ANativeWindow *w = GetAndroidApp() ? GetAndroidApp()->window : NULL;
+            if (w) ANativeWindow_setBuffersGeometry(w, 0, 0, 0); /* o buffer acompanha a janela */
+            SetupViewport(sw, sh);
+        }
+    }
+#endif
     int l = (sh > sw) ? 720 : 1280, a = (sh > sw) ? 1280 : 720;
     if (l == est_larg && a == est_alt) return;
     est_larg = l;
@@ -515,14 +555,15 @@ static void est_end(void) {
     SetMouseCursor(est_hover ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT);
     if (est_alvo_ok) { /* estica os 1280x720 para a janela inteira, mantendo a proporção (faixas pretas se preciso) */
         EndTextureMode();
-        float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
+        float sw = (float)est_tela_w(), sh = (float)est_tela_h();
         float esc = sw / EST_LARGURA < sh / EST_ALTURA ? sw / EST_LARGURA : sh / EST_ALTURA;
         float dw = EST_LARGURA * esc, dh = EST_ALTURA * esc, ox = (sw - dw) / 2, oy = (sh - dh) / 2;
         BeginDrawing();
         ClearBackground(BLACK);
         DrawTexturePro(est_alvo.texture, (Rectangle){0, 0, (float)EST_LARGURA, -(float)EST_ALTURA}, (Rectangle){ox, oy, dw, dh}, (Vector2){0, 0}, 0.0f, WHITE);
-        SetMouseOffset((int)-ox, (int)-oy); /* o mouse continua valendo em coordenadas 1280x720 */
+        SetMouseOffset((int)-ox, (int)-oy); /* o mouse continua valendo nas coordenadas do jogo */
         SetMouseScale(1.0f / esc, 1.0f / esc);
+        est_m_ox = ox; est_m_oy = oy; est_m_esc = esc; /* idem para o toque (Android) */
     }
     EndDrawing();
     if (WindowShouldClose()) est_sair_agora(); /* só o X da janela; o ESC está desativado */

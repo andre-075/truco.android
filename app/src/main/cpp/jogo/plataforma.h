@@ -13,6 +13,14 @@
   extern struct android_app *GetAndroidApp(void);
 #endif
 
+#ifdef TRUCO_ANDROID
+  #include <android/native_window.h>
+  /* A raylib 5.5 não reage ao giro da tela no Android: ela fixa o tamanho lógico em InitWindow e
+   * só estica a imagem. Por isso o jogo abre com InitWindow(0,0) (tamanho real da tela) e, quando o
+   * celular gira, nós mesmos refazemos a área de desenho com SetupViewport (função interna do rcore.c). */
+  extern void SetupViewport(int width, int height);
+#endif
+
 #if defined(TRUCO_ANDROID) || defined(TRUCO_TECLADO)
   #define TRUCO_TOQUE 1 /* tela de toque: teclado virtual e botão Voltar */
 #endif
