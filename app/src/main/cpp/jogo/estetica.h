@@ -294,10 +294,13 @@ static void est_passar_musica(void) {
 
 /* MUTAR MÚSICA: liga/desliga o som (a música continua "rodando" em silêncio) */
 #define EST_VOLUME_MAX 1.5f     /* até 150%: acima de 100% o som estoura (distorce) de propósito */
-static float est_volume = 1.0f; /* VOLUME geral (0..1.5): vale para música e vozes dos personagens */
+/* VOLUME geral: a barra vai de 0 a EST_VOLUME_MAX e o GANHO real é 3 + 2*barra, então a barra no começo = 300% e
+ * na marca de "100%" antiga = 500% (acima disso o som estoura). O botão Mutar zera tudo. */
+static float est_volume = 0.0f;
+#define EST_GANHO(b) (3.0f + 2.0f * (b))
 
 static void est_aplicar_volume(void) {
-    if (est_audio_ok) SetMasterVolume(est_mudo ? 0.0f : est_volume);
+    if (est_audio_ok) SetMasterVolume(est_mudo ? 0.0f : EST_GANHO(est_volume));
 }
 
 static void est_mutar_musica(void) {
@@ -310,7 +313,7 @@ static void est_definir_volume(float v) {
     if (v < 0) v = 0;
     if (v > EST_VOLUME_MAX) v = EST_VOLUME_MAX;
     est_volume = v;
-    if (v > 0) est_mudo = 0;
+    est_mudo = 0;
     est_aplicar_volume();
 }
 
@@ -458,7 +461,7 @@ static void est_controles_musica(void) {
     EndScissorMode();
     /* volume */
     char vol[24];
-    snprintf(vol, sizeof vol, "Vol %d%%", (int)((est_mudo ? 0.0f : est_volume) * 100 + 0.5f));
+    snprintf(vol, sizeof vol, "Vol %d%%", (int)((est_mudo ? 0.0f : EST_GANHO(est_volume)) * 100 + 0.5f));
     DrawRectangle((int)x - 4, 76, 290, 22, (Color){0, 0, 0, 120});
     est_texto(vol, x, 79, 14, EST_CREME);
     est_barra_volume((Rectangle){x + 78, 83, 190, 8});
@@ -607,6 +610,7 @@ static void est_iniciar(void) {
 
     InitAudioDevice();
     est_audio_ok = IsAudioDeviceReady();
+    est_aplicar_volume(); /* volume inicial (barra no começo = 300%) */
     if (est_audio_ok) {
         SetMasterVolume(1.0f);
         est_listar_musicas();

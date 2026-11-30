@@ -698,7 +698,7 @@ static void ui_pausa(void) {
             if (est_botao((Rectangle){p.x + 30, p.y + 144, 340, 52}, "Mutar / ativar música", 20, (Color){70, 58, 50, 255})) sel = 1;
             if (est_botao((Rectangle){p.x + 30, p.y + 208, 340, 52}, "Passar música", 20, (Color){70, 58, 50, 255})) sel = 2;
             char vol[32];
-            snprintf(vol, sizeof vol, "Volume: %d%%", (int)((est_mudo ? 0.0f : est_volume) * 100 + 0.5f));
+            snprintf(vol, sizeof vol, "Volume: %d%%", (int)((est_mudo ? 0.0f : EST_GANHO(est_volume)) * 100 + 0.5f));
             est_texto_centro(vol, cx, p.y + 270, 16, EST_CREME);
             est_barra_volume((Rectangle){p.x + 60, p.y + 300, 280, 10});
             if (est_botao((Rectangle){p.x + 30, p.y + 330, 340, 52}, "Sair para a página inicial", 20, EST_VERMELHO)) sel = 3;
