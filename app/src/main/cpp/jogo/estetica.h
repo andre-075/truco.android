@@ -293,11 +293,11 @@ static void est_passar_musica(void) {
 }
 
 /* MUTAR MÚSICA: liga/desliga o som (a música continua "rodando" em silêncio) */
-#define EST_VOLUME_MAX 1.5f     /* até 150%: acima de 100% o som estoura (distorce) de propósito */
-/* VOLUME geral: a barra vai de 0 a EST_VOLUME_MAX e o GANHO real é 3 + 2*barra, então a barra no começo = 300% e
- * na marca de "100%" antiga = 500% (acima disso o som estoura). O botão Mutar zera tudo. */
+#define EST_VOLUME_MAX 1.0f     /* a barra vai de 0 a 100% */
+/* VOLUME geral: a barra mostra 0% a 100%, mas o GANHO real do som vai de 300% (barra em 0%) a 600% (barra em 100%):
+ * ganho = 3 + 3*barra (acima do normal o som estoura/distorce). O botão Mutar zera tudo. */
 static float est_volume = 0.0f;
-#define EST_GANHO(b) (3.0f + 2.0f * (b))
+#define EST_GANHO(b) (3.0f + 3.0f * (b))
 
 static void est_aplicar_volume(void) {
     if (est_audio_ok) SetMasterVolume(est_mudo ? 0.0f : EST_GANHO(est_volume));
@@ -424,8 +424,7 @@ static void est_barra_volume(Rectangle r) {
     }
     float v = (est_mudo ? 0.0f : est_volume) / EST_VOLUME_MAX; /* 0..1 da barra */
     DrawRectangleRounded(r, 1.0f, 6, (Color){0, 0, 0, 150});
-    if (v > 0) DrawRectangleRounded((Rectangle){r.x, r.y, r.width * v, r.height}, 1.0f, 6, est_volume > 1.0f ? (Color){235, 70, 50, 255} : EST_AMARELO);
-    DrawRectangle((int)(r.x + r.width / EST_VOLUME_MAX), (int)r.y - 3, 2, (int)r.height + 6, EST_CREME); /* marca dos 100% */
+    if (v > 0) DrawRectangleRounded((Rectangle){r.x, r.y, r.width * v, r.height}, 1.0f, 6, est_volume > 0.66f ? (Color){235, 70, 50, 255} : EST_AMARELO);
     DrawCircle((int)(r.x + r.width * v), (int)(r.y + r.height / 2), r.height * 0.9f, EST_CREME);
 }
 
@@ -461,7 +460,7 @@ static void est_controles_musica(void) {
     EndScissorMode();
     /* volume */
     char vol[24];
-    snprintf(vol, sizeof vol, "Vol %d%%", (int)((est_mudo ? 0.0f : EST_GANHO(est_volume)) * 100 + 0.5f));
+    snprintf(vol, sizeof vol, "Vol %d%%", (int)((est_mudo ? 0.0f : est_volume) * 100 + 0.5f));
     DrawRectangle((int)x - 4, 76, 290, 22, (Color){0, 0, 0, 120});
     est_texto(vol, x, 79, 14, EST_CREME);
     est_barra_volume((Rectangle){x + 78, 83, 190, 8});
@@ -610,7 +609,7 @@ static void est_iniciar(void) {
 
     InitAudioDevice();
     est_audio_ok = IsAudioDeviceReady();
-    est_aplicar_volume(); /* volume inicial (barra no começo = 300%) */
+    est_aplicar_volume(); /* volume inicial: barra em 0% = ganho de 300% */
     if (est_audio_ok) {
         est_listar_musicas();
         if (est_mus_n > 0) {
