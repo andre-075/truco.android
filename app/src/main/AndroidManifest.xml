@@ -14,7 +14,7 @@
             android:name="android.app.NativeActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|screenLayout|uiMode|smallestScreenSize"
             android:exported="true"
-            android:screenOrientation="sensorLandscape">
+            android:screenOrientation="fullSensor">
             <meta-data android:name="android.app.lib_name" android:value="truco" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
