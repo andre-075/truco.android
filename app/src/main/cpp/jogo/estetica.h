@@ -22,8 +22,13 @@
 #include "tipos.h"
 #include "plataforma.h"
 
-#define EST_LARGURA 1280
-#define EST_ALTURA 720
+/* Tamanho LÓGICO do desenho (o jogo é desenhado neste tamanho e depois esticado para a tela):
+ *   deitado (paisagem) = 1280x720   |   em pé (retrato, celular girado) = 720x1280
+ * Em pé o layout do jogo muda de lugar (veja EST_RETRATO em ui.h). */
+static int est_larg = 1280, est_alt = 720;
+#define EST_LARGURA est_larg
+#define EST_ALTURA  est_alt
+#define EST_RETRATO (est_alt > est_larg)
 #define EST_MAX_MUSICAS 64
 #define EST_MAX_FUNDOS 32
 
@@ -431,7 +436,7 @@ static void est_barra_volume(Rectangle r) {
 
 /* Controles de música (aparecem em TODAS as telas, no canto superior direito) */
 static void est_controles_musica(void) {
-    float x = EST_LARGURA - 300.0f;
+    float x = EST_LARGURA - 306.0f;
     if (est_botao((Rectangle){x, 12, 84, 34}, est_mudo ? "Ativar" : "Mutar", 16, est_mudo ? EST_VERMELHO : (Color){60, 50, 45, 255}))
         est_mutar_musica();
     if (est_botao_ex((Rectangle){x + 90, 12, 104, 34}, "Próxima >>", 16, (Color){60, 50, 45, 255}, est_mus_n > 0))
@@ -467,8 +472,25 @@ static void est_controles_musica(void) {
     est_barra_volume((Rectangle){x + 78, 83, 190, 8});
 }
 
+/* A tela girou? troca entre o formato deitado e o em pé (e refaz a textura onde o jogo é desenhado). */
+static void est_ajusta_canvas(void) {
+    int sw = GetScreenWidth(), sh = GetScreenHeight();
+    if (sw <= 0 || sh <= 0) return;
+    int l = (sh > sw) ? 720 : 1280, a = (sh > sw) ? 1280 : 720;
+    if (l == est_larg && a == est_alt) return;
+    est_larg = l;
+    est_alt = a;
+    if (est_alvo_ok) {
+        UnloadRenderTexture(est_alvo);
+        est_alvo = LoadRenderTexture(est_larg, est_alt);
+        est_alvo_ok = (est_alvo.texture.width > 0);
+        if (est_alvo_ok) SetTextureFilter(est_alvo.texture, TEXTURE_FILTER_BILINEAR);
+    }
+}
+
 /* Todo frame de qualquer tela começa e termina com estas duas funções */
 static void est_begin(void) {
+    est_ajusta_canvas();
     int pediuEsc = IsKeyPressed(KEY_ESCAPE) || est_esc_virtual;
 #ifdef TRUCO_ANDROID
     if (IsKeyPressed(KEY_BACK)) pediuEsc = 1; /* tecla Voltar do Android */

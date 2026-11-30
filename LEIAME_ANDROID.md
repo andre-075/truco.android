@@ -29,7 +29,7 @@ Pelo terminal (se você tiver o Gradle): `gradle assembleDebug`.
 - O botão **Voltar** (canto superior direito, no lugar de "Tela cheia") faz o que o ESC fazia: abre a pausa durante a
   partida e volta à página inicial nas outras telas. O botão de voltar do Android também funciona.
 - **Nomes:** ao tocar na caixa do nome aparece um teclado na tela (com acentos). Toque em **OK** para escolher o personagem.
-- O jogo fica em tela cheia e gira junto com o celular (use o celular deitado para aproveitar a tela; em pé o jogo fica pequeno).
+- O jogo fica em tela cheia e gira junto com o celular. **O layout muda**: deitado, os painéis ficam na coluna da esquerda; em pé, eles sobem para o topo, a mesa fica no meio, as cartas embaixo e os botões ROUBAR/TRUCO lado a lado na base.
 - O mural e a caderneta ficam salvos na memória do app.
 
 ## Pastas

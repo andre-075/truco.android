@@ -90,6 +90,24 @@ static void ui_nomes_dupla(tp_fila *f, int dupla, char *out, size_t n) {
 }
 
 /* ===================================================================== */
+/*          LAYOUT: deitado (1280x720) x em pé (720x1280, celular)       */
+/* ===================================================================== */
+/* Painel das telas grandes (O que é Truco, VAR, Mural, Caderneta).
+ * hRetrato = altura desejada quando o celular está em pé (0 = ocupar a tela toda). */
+static Rectangle ui_painel_tela(float hRetrato) {
+    if (EST_RETRATO) {
+        float topo = 104; /* abaixo dos botões de música */
+        float max = EST_ALTURA - topo - 24;
+        float h = (hRetrato <= 0 || hRetrato > max) ? max : hRetrato;
+        float y = (EST_ALTURA - h) / 2;
+        if (y < topo) y = topo;
+        return (Rectangle){14, y, EST_LARGURA - 28, h};
+    }
+    return (Rectangle){40, 84, 1200, 600};
+}
+static Rectangle ui_painel_grande(void) { return ui_painel_tela(0); }
+
+/* ===================================================================== */
 /*                          DESENHO DA MESA                              */
 /* ===================================================================== */
 #define UI_ACAO_CARTA  1   /* o jogador arrastou uma carta até a mesa */
@@ -110,7 +128,12 @@ static float ui_ease(float u) { if (u < 0) u = 0; if (u > 1) u = 1; return u * u
 static Rectangle ui_rect_mesa(void) {
     float w = est_tex_mesa_ok ? (float)est_tex_mesa.width : 460.0f;
     float h = est_tex_mesa_ok ? (float)est_tex_mesa.height : 360.0f;
-    return (Rectangle){640 - w / 2, 78, w, h};
+    if (EST_RETRATO) { /* em pé: mesa um pouco menor, mais para o meio da tela */
+        w *= 0.85f;
+        h *= 0.85f;
+        return (Rectangle){(EST_LARGURA - w) / 2, 376, w, h};
+    }
+    return (Rectangle){EST_LARGURA / 2.0f - w / 2, 78, w, h};
 }
 
 /* Onde se solta a carta para jogá-la: o tampo da mesa e arredores */
@@ -120,9 +143,10 @@ static Rectangle ui_zona_mesa(void) {
 }
 
 static Rectangle ui_rect_carta_mao(int i, int n) {
-    float w = 93, h = 130, gap = 18;
+    float w = EST_RETRATO ? 110 : 93, h = EST_RETRATO ? 154 : 130, gap = 18;
+    float y = EST_RETRATO ? 918 : 586;
     float total = n * w + (n - 1) * gap;
-    return (Rectangle){640 - total / 2 + i * (w + gap), 586, w, h};
+    return (Rectangle){EST_LARGURA / 2.0f - total / 2 + i * (w + gap), y, w, h};
 }
 
 static void ui_badge_manilha(Rectangle r) {
@@ -220,12 +244,13 @@ static void ui_desenha_mesa(void) {
 /* A mão que desce do alto da tela e bate na mesa (desenhada com formas simples) */
 static void ui_desenha_punho(void) {
     if (!g_ui.animando) return;
-    float t = g_ui.animT, y;
-    if (t < UI_ANIM_HIT) { float u = t / UI_ANIM_HIT; y = -330.0f + (330.0f + 215.0f) * u * u; }          /* cai acelerando */
-    else if (t < UI_ANIM_HIT + 0.18f) y = 215.0f;                                                       /* fica no impacto */
-    else { float u = (t - UI_ANIM_HIT - 0.18f) / 0.55f; if (u > 1) u = 1; y = 215.0f - 600.0f * ui_ease(u); } /* sobe e sai */
-    if (y < -320) return;
     Rectangle m = ui_rect_mesa();
+    float yImp = m.y + 0.30f * m.height; /* altura em que a mão bate no tampo (acompanha a mesa) */
+    float t = g_ui.animT, y;
+    if (t < UI_ANIM_HIT) { float u = t / UI_ANIM_HIT; y = -330.0f + (330.0f + yImp) * u * u; }            /* cai acelerando */
+    else if (t < UI_ANIM_HIT + 0.18f) y = yImp;                                                          /* fica no impacto */
+    else { float u = (t - UI_ANIM_HIT - 0.18f) / 0.55f; if (u > 1) u = 1; y = yImp - 600.0f * ui_ease(u); } /* sobe e sai */
+    if (y < -320) return;
     float cx = m.x + 0.485f * m.width;
     Color pele = {226, 172, 132, 255}, sombra = {170, 115, 82, 255}, manga = {42, 40, 52, 255};
     /* sombra no tampo, crescendo conforme a mão desce */
@@ -291,7 +316,11 @@ static void ui_balao(float cx, float base, const char *txt) {
 #define UI_PERS_ALTURA 190.0f
 
 static void ui_assento(int s, int vez) {
-    static const float cx[4] = {330, 330, 950, 950}, pe[4] = {540, 288, 288, 540}; /* centro e chão do personagem */
+    /* centro e chão do personagem: deitado = em volta da mesa; em pé = dois de cada lado */
+    static const float cxD[4] = {330, 330, 950, 950}, peD[4] = {540, 288, 288, 540};
+    static const float cxR[4] = {72, 72, 648, 648},   peR[4] = {820, 580, 580, 820};
+    const float *cx = EST_RETRATO ? cxR : cxD, *pe = EST_RETRATO ? peR : peD;
+    const float altP = EST_RETRATO ? 180.0f : UI_PERS_ALTURA;
     if (!g_ui.assentosOk) return;
     char nome[60];
     est_capitaliza(g_ui.assento[s], nome, sizeof nome);
@@ -303,17 +332,17 @@ static void ui_assento(int s, int vez) {
     float hop = 0;
     if (g_ui.animando && g_ui.animT >= UI_ANIM_HIT && g_ui.animT < UI_ANIM_HIT + 0.5f)
         hop = -22.0f * sinf((g_ui.animT - UI_ANIM_HIT) / 0.5f * 3.14159f);
-    float topo = pe[s] - UI_PERS_ALTURA;
+    float topo = pe[s] - altP;
     if (tem) {
         Texture2D tx = pers[p].cadeira;
-        float esc = UI_PERS_ALTURA / (float)tx.height, w = tx.width * esc;
+        float esc = altP / (float)tx.height, w = tx.width * esc;
         if (vez) { /* destaque: quem está na vez */
-            Rectangle h = {cx[s] - w / 2 - 8, topo - 6, w + 16, UI_PERS_ALTURA + 12};
+            Rectangle h = {cx[s] - w / 2 - 8, topo - 6, w + 16, altP + 12};
             DrawRectangleRounded(h, 0.15f, 8, (Color){242, 194, 48, 60});
             DrawRectangleLinesEx(h, 3, (Color){242, 194, 48, 200});
         }
         DrawTexturePro(tx, (Rectangle){0, 0, (float)tx.width, (float)tx.height},
-                       (Rectangle){cx[s] - w / 2, topo + hop, w, UI_PERS_ALTURA}, (Vector2){0, 0}, 0.0f, WHITE);
+                       (Rectangle){cx[s] - w / 2, topo + hop, w, altP}, (Vector2){0, 0}, 0.0f, WHITE);
         if (pers_falando_agora() == p && g_ui.assentoPers[s] == p) { /* balão de fala */
             char rot[48];
             if (pers_fala_rotulo[0]) snprintf(rot, sizeof rot, "%s", pers_fala_rotulo);
@@ -352,8 +381,9 @@ static int ui_desenha_mao(tp_jogador *vez, int modo) {
     else if (modo == 2)    snprintf(tmp, sizeof tmp, "Cartas de %s  -  arraste uma carta até a mesa", nome);
     else                   snprintf(tmp, sizeof tmp, "Cartas de %s", nome);
     float lw = est_largura_neg(tmp, 16) + 28;
-    DrawRectangleRounded((Rectangle){640 - lw / 2, 560, lw, 24}, 0.5f, 8, (Color){22, 17, 14, 200});
-    est_texto_neg_centro(tmp, 640, 563, 16, EST_CREME);
+    float lcx = EST_LARGURA / 2.0f, ly = EST_RETRATO ? 890 : 560;
+    DrawRectangleRounded((Rectangle){lcx - lw / 2, ly, lw, 24}, 0.5f, 8, (Color){22, 17, 14, 200});
+    est_texto_neg_centro(tmp, lcx, ly + 3, 16, EST_CREME);
 
     if (modo != 2 || ui_drag_idx >= n) ui_drag_idx = -1;
     for (int i = 0; i < n; i++) {
@@ -412,40 +442,53 @@ static int ui_desenha_jogo(int modo) {
     Color fundoP = (Color){22, 17, 14, (unsigned char)(quebrada ? 125 : 195)};
     char tmp[200];
 
-    /* --- coluna da esquerda --- */
-    est_painel_cor((Rectangle){12, 10, 200, 62}, fundoP, EST_AMARELO);
-    snprintf(tmp, sizeof tmp, "Mão %d  -  Rodada %d/3", g_ui.mao, g_ui.rodada);
-    est_texto_neg(tmp, 24, 16, 17, EST_CREME);
-    snprintf(tmp, sizeof tmp, "A mão vale %d ponto(s)", g_ui.valorMao ? *g_ui.valorMao : 1);
-    est_texto(tmp, 24, 42, 16, EST_AMARELO);
+    /* --- painéis de informação: coluna à esquerda (deitado) ou faixas no topo (em pé) --- */
+    int rt = EST_RETRATO;
+    Rectangle pInfo = rt ? (Rectangle){12, 210, 696, 40}  : (Rectangle){12, 10, 200, 62};
+    Rectangle pPlac = rt ? (Rectangle){12, 108, 340, 96}  : (Rectangle){12, 82, 200, 96};
+    Rectangle pVira = rt ? (Rectangle){360, 108, 348, 96} : (Rectangle){12, 188, 200, 128};
+    Rectangle log   = rt ? (Rectangle){12, 256, 696, 100} : (Rectangle){12, 326, 200, 190};
 
-    est_painel_cor((Rectangle){12, 82, 200, 96}, fundoP, EST_AMARELO);
-    DrawLine(112, 90, 112, 170, (Color){255, 255, 255, 60});
+    est_painel_cor(pInfo, fundoP, EST_AMARELO);
+    snprintf(tmp, sizeof tmp, "Mão %d  -  Rodada %d/3", g_ui.mao, g_ui.rodada);
+    est_texto_neg(tmp, pInfo.x + 12, pInfo.y + 6, 17, EST_CREME);
+    snprintf(tmp, sizeof tmp, "A mão vale %d ponto(s)", g_ui.valorMao ? *g_ui.valorMao : 1);
+    if (rt) est_texto_direita(tmp, pInfo.x + pInfo.width - 12, pInfo.y + 8, 16, EST_AMARELO);
+    else    est_texto(tmp, pInfo.x + 12, pInfo.y + 32, 16, EST_AMARELO);
+
+    est_painel_cor(pPlac, fundoP, EST_AMARELO);
+    DrawLine((int)(pPlac.x + pPlac.width / 2), (int)pPlac.y + 8,
+             (int)(pPlac.x + pPlac.width / 2), (int)(pPlac.y + pPlac.height - 8), (Color){255, 255, 255, 60});
     for (int d = 1; d <= 2; d++) {
         char nomes[160];
         ui_nomes_dupla(g_ui.fila, d, nomes, sizeof nomes);
-        float cx = (d == 1) ? 62 : 162;
+        float cxd = pPlac.x + pPlac.width * (d == 1 ? 0.25f : 0.75f), lwd = pPlac.width * 0.46f;
         snprintf(tmp, sizeof tmp, "Dupla %d", d);
-        est_texto_neg_centro(tmp, cx, 86, 15, est_cor_dupla(d));
-        BeginScissorMode((int)cx - 48, 104, 96, 16);
-        est_texto_centro(nomes, cx, 104, 11, EST_CREME);
+        est_texto_neg_centro(tmp, cxd, pPlac.y + 4, 15, est_cor_dupla(d));
+        BeginScissorMode((int)(cxd - lwd / 2), (int)pPlac.y + 22, (int)lwd, 16);
+        est_texto_centro(nomes, cxd, pPlac.y + 22, 11, EST_CREME);
         EndScissorMode();
         snprintf(tmp, sizeof tmp, "%d", g_ui.placar ? g_ui.placar[d - 1] : 0);
-        est_texto_neg_centro(tmp, cx, 122, 44, EST_CREME);
+        est_texto_neg_centro(tmp, cxd, pPlac.y + 40, 44, EST_CREME);
     }
 
-    est_painel_cor((Rectangle){12, 188, 200, 128}, fundoP, EST_AMARELO);
-    est_texto_neg("VIRA", 24, 194, 15, EST_AMARELO);
+    est_painel_cor(pVira, fundoP, EST_AMARELO);
+    est_texto_neg("VIRA", pVira.x + 12, pVira.y + 6, 15, EST_AMARELO);
     if (g_ui.vira) {
-        est_carta((Rectangle){28, 216, 68, 95}, *g_ui.vira, 0);
         char rot[4];
-        est_texto("Manilha:", 112, 226, 15, EST_CREME);
-        if (g_ui.manilha) est_texto_neg(est_rotulo_carta(g_ui.manilha->numero, rot), 116, 246, 40, EST_AMARELO);
+        if (rt) { /* em pé: carta menor, com a manilha ao lado */
+            est_carta((Rectangle){pVira.x + 14, pVira.y + 26, 44, 58}, *g_ui.vira, 0);
+            est_texto("Manilha:", pVira.x + 72, pVira.y + 36, 15, EST_CREME);
+            if (g_ui.manilha) est_texto_neg(est_rotulo_carta(g_ui.manilha->numero, rot), pVira.x + 152, pVira.y + 22, 42, EST_AMARELO);
+        } else {
+            est_carta((Rectangle){pVira.x + 16, pVira.y + 28, 68, 95}, *g_ui.vira, 0);
+            est_texto("Manilha:", pVira.x + 100, pVira.y + 38, 15, EST_CREME);
+            if (g_ui.manilha) est_texto_neg(est_rotulo_carta(g_ui.manilha->numero, rot), pVira.x + 104, pVira.y + 58, 40, EST_AMARELO);
+        }
     }
 
-    Rectangle log = {12, 326, 200, 190};
     est_painel_cor(log, fundoP, EST_AMARELO);
-    est_texto_neg("AVISOS", 24, 332, 14, EST_AMARELO);
+    est_texto_neg("AVISOS", log.x + 12, log.y + 6, 14, EST_AMARELO);
     {
         float yy = log.y + log.height - 8;
         BeginScissorMode((int)log.x + 6, (int)log.y + 26, (int)log.width - 12, (int)log.height - 32);
@@ -457,14 +500,18 @@ static int ui_desenha_jogo(int modo) {
         }
         EndScissorMode();
     }
-    est_texto("ESC = menu", 14, 698, 14, (Color){255, 255, 255, 170});
+#ifdef TRUCO_TOQUE
+    est_texto("Botão \"Voltar\" = menu", 14, EST_ALTURA - 22, 14, (Color){255, 255, 255, 170});
+#else
+    est_texto("ESC = menu", 14, EST_ALTURA - 22, 14, (Color){255, 255, 255, 170});
+#endif
 
     /* --- a mesa e o que está em cima dela --- */
     ui_desenha_mesa();
     Rectangle tb = ui_rect_mesa();
     Vector2 tr = ui_tremor();
     float queda = ui_queda();
-    float cw = 64, ch = 90, gap = 10;
+    float cw = rt ? 56 : 64, ch = rt ? 78 : 90, gap = rt ? 8 : 10;
     float x0 = tb.x + 0.485f * tb.width - (4 * cw + 3 * gap) / 2 + tr.x;
     float y0 = tb.y + 0.17f * tb.height - ch / 2 + tr.y + queda;
     for (int i = 0; i < 4; i++) {
@@ -502,8 +549,10 @@ static int ui_desenha_jogo(int modo) {
     /* --- mão do jogador da vez (+ botões do turno) --- */
     if (temVez) clicada = ui_desenha_mao(&vez, modo);
     if (modo == 2) {
-        if (est_botao_ex((Rectangle){1040, 566, 228, 62}, "ROUBAR", 26, (Color){110, 70, 150, 255}, 1)) g_ui.acaoPedida = UI_ACAO_ROUBAR;
-        if (est_botao_ex((Rectangle){1040, 640, 228, 62}, g_ui.rotuloTruco, 28, (Color){205, 60, 40, 255}, g_ui.podeTruco)) g_ui.acaoPedida = UI_ACAO_TRUCO;
+        Rectangle bRoubar = rt ? (Rectangle){36, 1092, 312, 100}  : (Rectangle){1040, 566, 228, 62};
+        Rectangle bTruco   = rt ? (Rectangle){372, 1092, 312, 100} : (Rectangle){1040, 640, 228, 62};
+        if (est_botao_ex(bRoubar, "ROUBAR", rt ? 32 : 26, (Color){110, 70, 150, 255}, 1)) g_ui.acaoPedida = UI_ACAO_ROUBAR;
+        if (est_botao_ex(bTruco, g_ui.rotuloTruco, rt ? 34 : 28, (Color){205, 60, 40, 255}, g_ui.podeTruco)) g_ui.acaoPedida = UI_ACAO_TRUCO;
     }
 
     /* flash do impacto */
@@ -517,6 +566,10 @@ static int ui_desenha_jogo(int modo) {
 /* ===================================================================== */
 static Rectangle ui_rect_prompt(float conteudo) {
     float h = conteudo + 34;
+    if (EST_RETRATO) { /* em pé: faixa larga no alto (não cobre as cartas nem os botões) */
+        if (h > 460) h = 460;
+        return (Rectangle){30, g_ui.ativo ? 256 : (EST_ALTURA - h) / 2, EST_LARGURA - 60, h};
+    }
     if (g_ui.ativo) {
         if (h > 450) h = 450;
         return (Rectangle){1056, 96, 216, h};
@@ -525,11 +578,14 @@ static Rectangle ui_rect_prompt(float conteudo) {
     return (Rectangle){(EST_LARGURA - w) / 2, (EST_ALTURA - h) / 2, w, h};
 }
 
+/* largura usada para medir o texto do painel de perguntas */
+static float ui_larg_prompt(void) { return EST_RETRATO ? (EST_LARGURA - 60) : (g_ui.ativo ? 216 : 460); }
+
 /* Lista de botões. Retorna o índice escolhido (0..n-1). Também aceita as teclas 1..9. */
 static int ui_escolha(const char *titulo, const char **ops, int n) {
     for (;;) {
         float bh = 46, bg = 10;
-        float w = g_ui.ativo ? 216 : 460;
+        float w = ui_larg_prompt();
         float th = est_quebra(titulo, 0, 0, w - 32, 19, EST_CREME, 0);
         Rectangle p = ui_rect_prompt(th + 14 + n * (bh + bg));
         int sel = -1;
@@ -559,7 +615,7 @@ static void ui_aviso(const char *fmt, ...) {
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
     for (;;) {
-        float w = g_ui.ativo ? 216 : 460;
+        float w = ui_larg_prompt();
         float th = est_quebra(buf, 0, 0, w - 32, 20, EST_CREME, 0);
         Rectangle p = ui_rect_prompt(th + 14 + 46 + 10);
         int ok = 0;
@@ -577,7 +633,7 @@ static void ui_aviso(const char *fmt, ...) {
 /* Escolher uma carta da mão clicando nela (ou digitando 1, 2, 3). Retorna 0..n-1, ou -1 se cancelar. */
 static int ui_escolha_carta(const char *titulo, int permiteCancelar) {
     for (;;) {
-        float w = g_ui.ativo ? 216 : 460;
+        float w = ui_larg_prompt();
         float th = est_quebra(titulo, 0, 0, w - 32, 19, EST_CREME, 0);
         Rectangle p = ui_rect_prompt(th + 14 + (permiteCancelar ? 56 : 24));
         int sel = -1;
@@ -622,7 +678,7 @@ static int ui_turno(int podeTruco, const char *rotuloTruco, int *carta) {
             est_capitaliza(vez.nome, nome, sizeof nome);
             snprintf(t, sizeof t, "Vez de %s (Dupla %d).\nArraste uma carta até a mesa.%s", nome, vez.dupla,
                      podeTruco ? "" : "\nSua dupla não pode pedir truco agora.");
-            float th = est_quebra(t, 0, 0, 184, 17, EST_CREME, 0);
+            float th = est_quebra(t, 0, 0, ui_larg_prompt() - 32, 17, EST_CREME, 0);
             Rectangle p = ui_rect_prompt(th);
             est_painel(p);
             est_quebra(t, p.x + 16, p.y + 14, p.width - 32, 17, EST_CREME, 1);
@@ -695,7 +751,9 @@ static void ui_pausa(void) {
         est_begin();
         ui_desenha_jogo(0);
         DrawRectangle(0, 0, EST_LARGURA, EST_ALTURA, (Color){0, 0, 0, 120});
-        Rectangle p = {440, 170, 400, confirmar ? 270 : 430};
+        float ph = confirmar ? 270 : 430;
+        Rectangle p = EST_RETRATO ? (Rectangle){(EST_LARGURA - 400) / 2.0f, (EST_ALTURA - ph) / 2.0f, 400, ph}
+                                  : (Rectangle){440, 170, 400, ph};
         est_painel(p);
         float cx = p.x + p.width / 2;
         if (!confirmar) {
@@ -835,7 +893,7 @@ static void ui_texto(const char *titulo, const char *dica, char *buf, int max) {
     buf[0] = 0;
     for (;;) {
         int ok = 0;
-        Rectangle p = {(EST_LARGURA - 560) / 2.0f, 190, 560, 300};
+        Rectangle p = {(EST_LARGURA - 560) / 2.0f, EST_RETRATO ? (EST_ALTURA - 300) / 2.0f : 190, 560, 300};
         est_begin();
         ui_desenha_jogo(0);
         est_painel(p);
@@ -884,7 +942,7 @@ static void ui_nome_personagem(const char *titulo, const char *dica, char *buf, 
             }
         }
         int ok = 0;
-        Rectangle p = {190, 30, 900, 660};
+        Rectangle p = EST_RETRATO ? (Rectangle){14, 90, EST_LARGURA - 28, 900} : (Rectangle){190, 30, 900, 660};
         est_begin();
         ui_desenha_jogo(0);
         est_painel(p);
@@ -900,14 +958,17 @@ static void ui_nome_personagem(const char *titulo, const char *dica, char *buf, 
         /* celular: tocar na caixa abre o teclado na tela; "OK" fecha o teclado e mostra os personagens */
         if (!editando && CheckCollisionPointRec(GetMousePosition(), caixa) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) editando = 1;
         if (editando) {
-            if (ui_teclado_virtual(buf, max, (Rectangle){p.x + 40, p.y + 184, p.width - 80, p.height - 204})) editando = 0;
+            float kbh = p.height - 204;
+            if (kbh > 520) kbh = 520; /* em pé: teclas não ficam gigantes */
+            float kbm = EST_RETRATO ? 14.0f : 40.0f;
+            if (ui_teclado_virtual(buf, max, (Rectangle){p.x + kbm, p.y + 184, p.width - 2 * kbm, kbh})) editando = 0;
             est_end();
             continue;
         }
 #endif
-        est_texto_neg_centro("Escolha o seu personagem", p.x + p.width / 2, p.y + 172, 22, EST_CREME);
-        float is = 104, gap = 18, y0 = p.y + 214;
-        const int linha1 = 6; /* 6 ícones em cima e o resto embaixo, centralizado */
+        est_texto_neg_centro("Escolha o seu personagem", p.x + p.width / 2, p.y + (EST_RETRATO ? 196 : 172), 22, EST_CREME);
+        float is = EST_RETRATO ? 140 : 104, gap = 18, y0 = p.y + (EST_RETRATO ? 246 : 214);
+        const int linha1 = EST_RETRATO ? 4 : 6; /* ícones da 1ª linha (o resto vai embaixo, centralizado) */
         Vector2 m = GetMousePosition();
         for (int i = 0; i < PERS_N; i++) {
             int fila = i < linha1 ? 0 : 1;
@@ -999,12 +1060,13 @@ static int ui_skill_check(void) {
                 else if (ang > ini + larg + tol) { resultado = 0; tfim = t; } /* a agulha passou direto */
             }
         }
-        Rectangle p = {390, 76, 500, 570};
-        float cx = 640, cy = 388, H = 165; /* centro e meio-lado do disco */
+        Rectangle p = EST_RETRATO ? (Rectangle){(EST_LARGURA - 500) / 2.0f, (EST_ALTURA - 570) / 2.0f, 500, 570}
+                                  : (Rectangle){390, 76, 500, 570};
+        float cx = p.x + p.width / 2, cy = p.y + 312, H = 165; /* centro e meio-lado do disco */
         est_begin();
         ui_desenha_jogo(0);
         est_painel(p);
-        est_texto_neg_centro("ROUBAR", 640, p.y + 12, 32, EST_AMARELO);
+        est_texto_neg_centro("ROUBAR", cx, p.y + 12, 32, EST_AMARELO);
         est_quebra("Alguém está de olho em você! Aperte ESPAÇO (ou clique) quando a agulha passar pela zona amarela.",
                    p.x + 30, p.y + 56, p.width - 60, 17, EST_CREME, 1);
         if (est_tex_skill_ok)
@@ -1022,9 +1084,9 @@ static int ui_skill_check(void) {
         Color cor = resultado == 1 ? EST_VERDE : (resultado == 0 ? EST_VERMELHO : (Color){235, 55, 45, 255});
         DrawLineEx((Vector2){ox + (r0 - 6) * ns, oy - (r0 - 6) * nc}, (Vector2){ox + (r1 + 6) * ns, oy - (r1 + 6) * nc}, 6, cor);
         DrawCircle((int)(ox + (r1 + 6) * ns), (int)(oy - (r1 + 6) * nc), 6, cor);
-        if (resultado == 1)      est_texto_neg_centro("ACERTOU!", 640, p.y + p.height - 62, 40, EST_VERDE);
-        else if (resultado == 0) est_texto_neg_centro("ERROU!", 640, p.y + p.height - 62, 40, EST_VERMELHO);
-        else                     est_texto_neg_centro(t < espera ? "Prepare-se..." : "AGORA!", 640, p.y + p.height - 56, 32, t < espera ? EST_CINZA : EST_CREME);
+        if (resultado == 1)      est_texto_neg_centro("ACERTOU!", cx, p.y + p.height - 62, 40, EST_VERDE);
+        else if (resultado == 0) est_texto_neg_centro("ERROU!", cx, p.y + p.height - 62, 40, EST_VERMELHO);
+        else                     est_texto_neg_centro(t < espera ? "Prepare-se..." : "AGORA!", cx, p.y + p.height - 56, 32, t < espera ? EST_CINZA : EST_CREME);
         est_end();
         if (resultado >= 0 && t - tfim > 0.9) return resultado;
     }
@@ -1047,7 +1109,8 @@ static int ui_menu_principal(void) {
     while (!sel) {
         ui_esc_pedido = 0; /* na página inicial o ESC não faz nada */
         est_begin();
-        Rectangle p = {60, 70, 420, 580};
+        Rectangle p = EST_RETRATO ? (Rectangle){(EST_LARGURA - 420) / 2.0f, (EST_ALTURA - 580) / 2.0f, 420, 580}
+                                  : (Rectangle){60, 70, 420, 580};
         est_painel(p);
         float cx = p.x + p.width / 2;
         est_texto_neg_centro("TRUCO", cx, p.y + 22, 88, EST_AMARELO);
@@ -1101,10 +1164,11 @@ static void ui_como_jogar(void) {
     est_usar_fundo(EST_FUNDO_INICIO);
     while (!sair) {
         est_begin();
-        Rectangle p = {40, 84, 1200, 600};
+        Rectangle p = ui_painel_grande();
         est_painel(p);
+        float tw = EST_RETRATO ? (p.width - 48) / 3.0f - 10 : 256, tstep = tw + (EST_RETRATO ? 10 : 14);
         for (int i = 0; i < 3; i++)
-            if (est_botao((Rectangle){p.x + 24 + i * 270, p.y + 16, 256, 46}, abas[i], 19, i == aba ? EST_VERDE : (Color){70, 58, 50, 255}))
+            if (est_botao((Rectangle){p.x + 24 + i * tstep, p.y + 16, tw, 46}, abas[i], EST_RETRATO ? 16 : 19, i == aba ? EST_VERDE : (Color){70, 58, 50, 255}))
                 aba = i;
         DrawRectangle((int)p.x + 24, (int)p.y + 72, (int)p.width - 48, 2, (Color){255, 255, 255, 50});
         est_quebra(textos[aba], p.x + 36, p.y + 90, p.width - 72, 20, EST_CREME, 1);
@@ -1135,7 +1199,7 @@ static void ui_var(tp_listad *lista, const char *rotuloSair) {
         for (int i = 0; i < 4; i++) if (in->cartas[i].cartaJogada.numero == 0) todasJogaram = 0;
 
         est_begin();
-        Rectangle p = {40, 84, 1200, 600};
+        Rectangle p = ui_painel_tela(700);
         est_painel(p);
         char tmp[300];
         snprintf(tmp, sizeof tmp, "VAR  -  Mão %d  |  Rodada %d", in->mao, in->numRodada);
@@ -1183,14 +1247,17 @@ static void ui_var(tp_listad *lista, const char *rotuloSair) {
         else                                       snprintf(tmp, sizeof tmp, "Resultado: vitória da Dupla %d!", in->vencedor);
         est_texto_neg(tmp, p.x + 40, y + 84, 28, EST_AMARELO);
 
-        float by = p.y + p.height - 70;
-        if (est_botao_ex((Rectangle){p.x + 36, by, 220, 50}, "< Anterior", 20, (Color){70, 58, 50, 255}, atual->ant != NULL) ||
+        int rt = EST_RETRATO;
+        float by = p.y + p.height - (rt ? 132 : 70);
+        float bw = rt ? (p.width - 56) / 2 : 220;
+        if (est_botao_ex((Rectangle){p.x + 36, by, bw, 50}, "< Anterior", 20, (Color){70, 58, 50, 255}, atual->ant != NULL) ||
             (IsKeyPressed(KEY_LEFT) && atual->ant != NULL))
             atual = atual->ant;
-        else if (est_botao_ex((Rectangle){p.x + 272, by, 220, 50}, "Próxima >", 20, (Color){70, 58, 50, 255}, atual->prox != NULL) ||
+        else if (est_botao_ex((Rectangle){p.x + 36 + bw + 16, by, bw, 50}, "Próxima >", 20, (Color){70, 58, 50, 255}, atual->prox != NULL) ||
                  (IsKeyPressed(KEY_RIGHT) && atual->prox != NULL))
             atual = atual->prox;
-        if (est_botao((Rectangle){p.x + p.width - 276, by, 240, 50}, rotuloSair, 20, EST_VERDE)) sair = 1;
+        Rectangle bSair = rt ? (Rectangle){p.x + 36, by + 62, p.width - 72, 50} : (Rectangle){p.x + p.width - 276, by, 240, 50};
+        if (est_botao(bSair, rotuloSair, 20, EST_VERDE)) sair = 1;
         est_end();
     }
 }
@@ -1294,34 +1361,46 @@ static void ui_mural(int *placar, int maoMaisCara, const char *rotuloSair) {
 
         int clicRank = -1, clicVerg = -1, acao = 0;
         est_begin();
-        Rectangle p = {40, 84, 1200, 600};
+        Rectangle p = ui_painel_grande();
         est_painel(p);
         est_texto_neg_centro("MURAL", p.x + p.width / 2, p.y + 14, 40, EST_AMARELO);
         char tmp[200];
-        if (placar) {
+        if (placar && EST_RETRATO) { /* em pé: duas linhas, senão não cabe */
+            snprintf(tmp, sizeof tmp, "Placar final:  Dupla 1 [%d]  x  [%d] Dupla 2", placar[0], placar[1]);
+            est_texto_centro(tmp, p.x + p.width / 2, p.y + 62, 20, EST_CREME);
+            snprintf(tmp, sizeof tmp, "Mão mais cara da partida: %d ponto(s)", maoMaisCara);
+            est_texto_centro(tmp, p.x + p.width / 2, p.y + 88, 18, EST_CREME);
+        } else if (placar) {
             snprintf(tmp, sizeof tmp, "Placar final:  Dupla 1 [%d]  x  [%d] Dupla 2     |     Mão mais cara da partida: %d ponto(s)",
                      placar[0], placar[1], maoMaisCara);
             est_texto_centro(tmp, p.x + p.width / 2, p.y + 70, 22, EST_CREME);
         } else {
-            est_texto_centro("Ranking geral de todas as partidas jogadas no Bar do Pato", p.x + p.width / 2, p.y + 70, 22, EST_CREME);
+            est_texto_centro("Ranking geral de todas as partidas jogadas no Bar do Pato", p.x + p.width / 2, p.y + (EST_RETRATO ? 66 : 70), EST_RETRATO ? 19 : 22, EST_CREME);
         }
-        ui_mural_lista((Rectangle){p.x + 24, p.y + 120, 570, 350}, "RANKING DE MÃOS GANHAS", EST_AMARELO, ranking.fregueses, n, off, 0, sel, &clicRank);
-        ui_mural_lista((Rectangle){p.x + p.width - 594, p.y + 120, 570, 350}, "MURAL DA VERGONHA", (Color){240, 110, 90, 255}, vergonha.fregueses, n, off, 1, sel, &clicVerg);
+        int rt = EST_RETRATO;
+        float lx = rt ? p.x + (p.width - 570) / 2 : p.x + 24;
+        Rectangle lr1 = rt ? (Rectangle){lx, p.y + 150, 570, 350} : (Rectangle){p.x + 24, p.y + 120, 570, 350};
+        Rectangle lr2 = rt ? (Rectangle){lx, p.y + 520, 570, 350} : (Rectangle){p.x + p.width - 594, p.y + 120, 570, 350};
+        ui_mural_lista(lr1, "RANKING DE MÃOS GANHAS", EST_AMARELO, ranking.fregueses, n, off, 0, sel, &clicRank);
+        ui_mural_lista(lr2, "MURAL DA VERGONHA", (Color){240, 110, 90, 255}, vergonha.fregueses, n, off, 1, sel, &clicVerg);
         if (clicRank >= 0) snprintf(sel, sizeof sel, "%s", ranking.fregueses[clicRank].nome);
         if (clicVerg >= 0) snprintf(sel, sizeof sel, "%s", vergonha.fregueses[clicVerg].nome);
         if (sel[0]) {
             char nome[110];
             est_capitaliza(sel, nome, sizeof nome);
             snprintf(tmp, sizeof tmp, "Selecionado: %s", nome);
-            est_texto_centro(tmp, p.x + p.width / 2, p.y + 486, 17, EST_AMARELO);
+            est_texto_centro(tmp, p.x + p.width / 2, p.y + (rt ? 890 : 486), 17, EST_AMARELO);
         } else {
-            est_texto_centro("Clique no nome de um jogador para selecioná-lo (e poder removê-lo do mural).", p.x + p.width / 2, p.y + 486, 16, EST_CINZA);
+            est_texto_centro("Clique no nome de um jogador para selecioná-lo (e poder removê-lo do mural).", p.x + p.width / 2, p.y + (rt ? 890 : 486), 16, EST_CINZA);
         }
-        est_texto_centro("Mural da vergonha: quem mais corre do truco (corridas / trucos recebidos).", p.x + p.width / 2, p.y + 510, 15, EST_CINZA);
+        est_texto_centro("Mural da vergonha: quem mais corre do truco (corridas / trucos recebidos).", p.x + p.width / 2, p.y + (rt ? 914 : 510), 15, EST_CINZA);
         float by = p.y + p.height - 70;
-        if (est_botao_ex((Rectangle){p.x + 24, by, 270, 50}, "Remover selecionado", 19, (Color){150, 70, 40, 255}, sel[0] != 0)) acao = 1;
-        if (est_botao_ex((Rectangle){p.x + 310, by, 230, 50}, "Limpar mural", 19, EST_VERMELHO, n > 0)) acao = 2;
-        if (est_botao((Rectangle){p.x + p.width - 276, by, 240, 50}, rotuloSair, 20, EST_VERDE)) sair = 1;
+        Rectangle bRem = rt ? (Rectangle){p.x + 24, by - 62, (p.width - 64) / 2, 50} : (Rectangle){p.x + 24, by, 270, 50};
+        Rectangle bLim = rt ? (Rectangle){p.x + 40 + (p.width - 64) / 2, by - 62, (p.width - 64) / 2, 50} : (Rectangle){p.x + 310, by, 230, 50};
+        Rectangle bVolt = rt ? (Rectangle){p.x + 24, by, p.width - 48, 50} : (Rectangle){p.x + p.width - 276, by, 240, 50};
+        if (est_botao_ex(bRem, "Remover selecionado", 19, (Color){150, 70, 40, 255}, sel[0] != 0)) acao = 1;
+        if (est_botao_ex(bLim, "Limpar mural", 19, EST_VERMELHO, n > 0)) acao = 2;
+        if (est_botao(bVolt, rotuloSair, 20, EST_VERDE)) sair = 1;
         est_end();
         if (ui_esc_sair()) sair = 1; /* ESC volta para a página inicial (só quando aberto pelo menu) */
 
@@ -1370,7 +1449,7 @@ static void ui_caderneta(ArvAVL *cad) {
         /* filtra pelo texto digitado */
         int m = 0;
         for (int i = 0; i < n; i++) if (busca[0] == 0 || strstr(todos[i].nome, busca)) lista[m++] = todos[i];
-        int vis = 10;
+        int vis = EST_RETRATO ? 22 : 10;
         int maxOff = m > vis ? m - vis : 0;
         off -= (int)GetMouseWheelMove();
         if (IsKeyPressed(KEY_DOWN)) off++;
@@ -1379,25 +1458,29 @@ static void ui_caderneta(ArvAVL *cad) {
         if (off > maxOff) off = maxOff;
 
         est_begin();
-        Rectangle p = {40, 84, 1200, 600};
+        Rectangle p = ui_painel_grande();
         est_painel(p);
         est_texto_neg_centro("CADERNETA", p.x + p.width / 2, p.y + 14, 40, EST_AMARELO);
         est_texto("Buscar jogador:", p.x + 36, p.y + 82, 18, EST_CREME);
-        Rectangle caixa = {p.x + 190, p.y + 72, 380, 44};
+        Rectangle caixa = {p.x + 190, p.y + 72, p.width - 226 > 380 ? 380 : p.width - 226, 44};
         DrawRectangleRounded(caixa, 0.2f, 8, (Color){250, 245, 232, 255});
         char tmp[120];
         snprintf(tmp, sizeof tmp, "%s%s", busca, (((int)(GetTime() * 2)) % 2 == 0) ? "|" : "");
         est_texto_neg(tmp, caixa.x + 12, caixa.y + 8, 24, (Color){25, 25, 30, 255});
         ui_edita_texto(busca, 40, 1);
 
+        int rt = EST_RETRATO;
+        float c1 = p.x + p.width * 0.583f, c2 = p.x + p.width * 0.708f, c3 = p.x + p.width * 0.858f, c4 = p.x + p.width * 0.967f;
         float hy = p.y + 132;
         est_texto_neg("Jogador", p.x + 40, hy, 16, EST_AMARELO);
-        est_texto_direita("Partidas", p.x + 700, hy, 16, EST_AMARELO);
-        est_texto_direita("Mãos ganhas", p.x + 850, hy, 16, EST_AMARELO);
-        est_texto_direita("Trucos pedidos", p.x + 1030, hy, 16, EST_AMARELO);
-        est_texto_direita("Corridas", p.x + 1160, hy, 16, EST_AMARELO);
+        est_texto_direita(rt ? "Part." : "Partidas", c1, hy, rt ? 14 : 16, EST_AMARELO);
+        est_texto_direita(rt ? "Mãos" : "Mãos ganhas", c2, hy, rt ? 14 : 16, EST_AMARELO);
+        est_texto_direita(rt ? "Trucos" : "Trucos pedidos", c3, hy, rt ? 14 : 16, EST_AMARELO);
+        est_texto_direita(rt ? "Correu" : "Corridas", c4, hy, rt ? 14 : 16, EST_AMARELO);
         DrawRectangle((int)p.x + 24, (int)hy + 26, (int)p.width - 48, 2, (Color){255, 255, 255, 50});
         float rh = 34, y0 = hy + 34;
+        vis = (int)((p.y + p.height - 96 - y0) / rh);
+        if (vis < 4) vis = 4;
         if (m == 0) {
             est_texto_centro(n == 0 ? "A caderneta está vazia." : "Nenhum jogador encontrado.", p.x + p.width / 2, y0 + 40, 20, EST_CINZA);
         }
@@ -1407,13 +1490,13 @@ static void ui_caderneta(ArvAVL *cad) {
             if (k % 2 == 0) DrawRectangle((int)p.x + 24, (int)y, (int)p.width - 48, (int)rh, (Color){255, 255, 255, 18});
             char nome[60], t[40];
             est_capitaliza(c->nome, nome, sizeof nome);
-            BeginScissorMode((int)p.x + 36, (int)y, 420, (int)rh);
+            BeginScissorMode((int)p.x + 36, (int)y, (int)(p.width * 0.5f), (int)rh);
             est_texto(nome, p.x + 40, y + 6, 20, EST_CREME);
             EndScissorMode();
-            snprintf(t, sizeof t, "%d", c->partidasJogadas);  est_texto_direita(t, p.x + 700, y + 6, 20, EST_CREME);
-            snprintf(t, sizeof t, "%d", c->maosGanhas);       est_texto_direita(t, p.x + 850, y + 6, 20, EST_CREME);
-            snprintf(t, sizeof t, "%d", c->trucosPedidos);    est_texto_direita(t, p.x + 1030, y + 6, 20, EST_CREME);
-            snprintf(t, sizeof t, "%d", c->quantasCorridas);  est_texto_direita(t, p.x + 1160, y + 6, 20, EST_CREME);
+            snprintf(t, sizeof t, "%d", c->partidasJogadas);  est_texto_direita(t, c1, y + 6, 20, EST_CREME);
+            snprintf(t, sizeof t, "%d", c->maosGanhas);       est_texto_direita(t, c2, y + 6, 20, EST_CREME);
+            snprintf(t, sizeof t, "%d", c->trucosPedidos);    est_texto_direita(t, c3, y + 6, 20, EST_CREME);
+            snprintf(t, sizeof t, "%d", c->quantasCorridas);  est_texto_direita(t, c4, y + 6, 20, EST_CREME);
         }
         if (m > vis) est_texto("role o mouse para ver mais", p.x + 40, p.y + p.height - 54, 15, EST_CINZA);
         if (est_botao((Rectangle){p.x + p.width - 276, p.y + p.height - 70, 240, 50}, "Voltar", 20, EST_VERDE)) sair = 1;
@@ -1433,7 +1516,9 @@ static void ui_banner_vitoria(int dupla, int *placar) {
     int ok = 0;
     while (!ok) {
         est_begin();
-        Rectangle p = {240, 150, 800, 410};
+        float bw = EST_LARGURA - 80;
+        if (bw > 800) bw = 800;
+        Rectangle p = {(EST_LARGURA - bw) / 2, EST_RETRATO ? (EST_ALTURA - 410) / 2.0f : 150, bw, 410};
         est_painel(p);
         float cx = p.x + p.width / 2;
         est_texto_neg_centro("FIM DE PARTIDA!", cx, p.y + 24, 46, EST_AMARELO);
