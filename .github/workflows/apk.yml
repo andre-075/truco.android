@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:   # permite rodar na mão (botão "Run workflow")
 
+permissions:
+  contents: write   # necessário para publicar o APK em "Releases"
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -39,3 +42,10 @@ jobs:
           name: Truco-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Publicar o APK em Releases (link direto para baixar)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Truco.apk
+          gh release create "apk-${{ github.run_number }}" Truco.apk --title "Truco APK #${{ github.run_number }}" --notes "APK de teste do Truco (Android)."
