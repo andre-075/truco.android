@@ -1,0 +1,30 @@
+/*======================= PLATAFORMA (PC x CELULAR) =======================
+ * No Android o jogo roda como NativeActivity (raylib PLATFORM_ANDROID):
+ *  - arquivos de dados (mural/caderneta) vão para a pasta interna do app;
+ *  - não existe tela cheia/janela, ESC e teclado físico: tem botão "Voltar" e teclado na tela.
+ * Para testar o teclado na tela no PC, compile com -DTRUCO_TECLADO. */
+#ifndef plataforma_h
+#define plataforma_h
+#include <stdio.h>
+
+#if defined(PLATFORM_ANDROID) || defined(__ANDROID__)
+  #define TRUCO_ANDROID 1
+  #include <android_native_app_glue.h>
+  extern struct android_app *GetAndroidApp(void);
+#endif
+
+#if defined(TRUCO_ANDROID) || defined(TRUCO_TECLADO)
+  #define TRUCO_TOQUE 1 /* tela de toque: teclado virtual e botão Voltar */
+#endif
+
+/* Caminho de um arquivo de dados que o jogo LÊ E ESCREVE (mural.txt, caderneta.txt) */
+static const char *est_dados(const char *nome) {
+    static char cam[600];
+#ifdef TRUCO_ANDROID
+    snprintf(cam, sizeof cam, "%s/%s", GetAndroidApp()->activity->internalDataPath, nome);
+#else
+    snprintf(cam, sizeof cam, "%s", nome);
+#endif
+    return cam;
+}
+#endif

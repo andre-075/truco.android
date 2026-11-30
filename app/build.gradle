@@ -1,0 +1,36 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'br.com.truco'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "br.com.truco"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }   // quase todos os celulares atuais são arm64-v8a
+        externalNativeBuild {
+            cmake { arguments '-DANDROID_STL=c++_static' }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path file('src/main/cpp/CMakeLists.txt')
+            version '3.22.1'
+        }
+    }
+
+    // músicas já são comprimidas: não comprimir de novo (abre mais rápido)
+    androidResources { noCompress += ['mp3', 'ogg', 'wav', 'png', 'ttf'] }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+}

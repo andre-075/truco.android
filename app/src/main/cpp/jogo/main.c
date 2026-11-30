@@ -1,0 +1,149 @@
+/*======================= CÓDIGO MAIN DO JOGO =======================*/
+#include <stdio.h>
+#include <time.h>
+#include <stdlib.h>
+#include "raylib.h"
+#include "tipos.h"
+#include "pilha.h"
+#include "fila.h"
+#include "listade.h"
+#include "estetica.h"   // música, fundos, fontes, botões e cartas
+#include "personagens.h" // personagens: ícones, fotos e falas
+#include "ui.h"         // telas: menu, mesa, VAR, mural, caderneta...
+#include "baralho.h"
+#include "truco.h"
+#include "jogador.h"
+#include "var.h"
+#include "rodadas.h"
+#include "caderneta.h"
+
+/* Joga UMA partida (até uma dupla chegar a 12 pontos), mostra o VAR e o mural no final
+ * e devolve 1 se os jogadores querem jogar de novo ou 0 se querem voltar ao menu. */
+static tp_listad *g_listaVAR_atual = NULL; // VAR da partida em andamento (para liberar se saírem pelo menu do ESC)
+
+static int partida(ArvAVL *CADERNETA, tp_fila *JOGADORES) {
+    est_usar_fundo(EST_FUNDO_JOGO); // dentro do jogo o fundo é uma das imagens sorteadas
+
+    // Inicializando a lista duplamente encadeada do VAR:
+    tp_listad *listaVAR = inicializa_listad();
+    g_listaVAR_atual = listaVAR;
+
+    int MAOatual;
+    //inicializando a mão atual:
+    inicializaMao(&MAOatual);
+
+    int placar[2];
+    inicializaPlacar(placar); // Zera a pontuação
+
+    int maoMaisCara = 0; // guarda o maior valor (1, 3, 6 ou 12) que uma mão chegou a valer
+
+    g_ui.fila = JOGADORES;
+    g_ui.placar = placar;
+
+    // Loop principal da partida até alguma dupla atingir a pontuação de vitória
+    while (vencedorPartida(placar) == 0) {
+        MAOatual++; // inicializaMao deixa em -1: na primeira mão vira 0, e a mão exibida é MAOatual + 1 = 1
+        int valorDaMao = 1;
+
+        // Executa a mão (até 3 rodadas) e já salva cada rodada no listaVAR
+        realizar_mao(JOGADORES, placar, listaVAR, MAOatual + 1, CADERNETA, &valorDaMao);
+
+        if (valorDaMao > maoMaisCara)
+            maoMaisCara = valorDaMao;
+    }
+
+    // Fim da partida: troca o fundo, mostra o VAR e o mural (veja ui_pos_partida em ui.h)
+    int resposta = ui_pos_partida(vencedorPartida(placar), placar, listaVAR, CADERNETA, maoMaisCara);
+
+    g_ui.placar = NULL; // 'placar' é local desta função
+    g_ui.fila = NULL;
+    libera_listad(listaVAR);
+    g_listaVAR_atual = NULL;
+
+    return (resposta == UI_POS_REVANCHE);
+}
+
+/* Cadastra os 4 jogadores e joga partidas enquanto eles quiserem a revanche */
+static void jogar(ArvAVL *CADERNETA) {
+    tp_fila JOGADORES;
+    inicializaFila(&JOGADORES);
+    ui_reset_jogo();
+
+    // ESC durante o cadastro (nome/personagem) volta para a página inicial; ESC durante a partida
+    // abre o menu de pausa e "Sair para a página inicial" também cai aqui:
+    if (setjmp(ui_voltar_menu) != 0) {
+        ui_voltar_armado = 0;
+        est_em_esc = 0; // o longjmp saiu de dentro do tratamento do ESC
+        if (g_listaVAR_atual) { libera_listad(g_listaVAR_atual); g_listaVAR_atual = NULL; }
+        ui_reset_jogo();
+        est_usar_fundo(EST_FUNDO_INICIO);
+        return;
+    }
+
+    ui_voltar_armado = 2; // fase de cadastro: ESC cancela e volta ao menu
+    // Cadastrando os jogadores (cada um já entra na caderneta):
+    organizaJogadores(CADERNETA, &JOGADORES);
+    cadastrarJogadoresMural(&JOGADORES); // garante que os 4 apareçam no mural
+    ui_define_assentos(&JOGADORES);      // cada jogador senta em volta da mesa (parceiros de frente um para o outro)
+    ui_voltar_armado = 1;
+
+    int revanche;
+    do {
+        revanche = partida(CADERNETA, &JOGADORES);
+        if (revanche)
+            atualizaPartidasJogadas(CADERNETA, &JOGADORES); // a revanche conta como mais uma partida
+    } while (revanche);
+
+    ui_voltar_armado = 0;
+    ui_reset_jogo();
+}
+
+int main(void) {
+    /*__________ Inicializando o Jogo __________*/
+    // A semente de randomização do código
+    srand(time(NULL));
+
+    // As pastas "musicas", "fundos", "imagens" e "fonts" ficam junto do executável.
+    // Se o jogo foi aberto de outra pasta, vai para a pasta do executável.
+#ifndef TRUCO_ANDROID
+    if (!DirectoryExists("fundos") || !DirectoryExists("musicas"))
+        ChangeDirectory(GetApplicationDirectory());
+    SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_RESIZABLE);
+#else
+    SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT); // celular: tela cheia sempre, os arquivos ficam dentro do APK
+#endif
+    InitWindow(EST_LARGURA, EST_ALTURA, "Truco - Bar do Pato");
+#ifndef TRUCO_ANDROID
+    { Image ic = LoadImage("imagens/icone.png"); // ícone da janela e da barra de tarefas
+      if (ic.data) { SetWindowIcon(ic); UnloadImage(ic); } }
+#endif
+    SetExitKey(KEY_NULL); // O ESC NÃO fecha o jogo: para sair existe o botão "Sair do jogo" na tela inicial
+    SetTargetFPS(60);
+
+    est_iniciar(); // fontes, música aleatória tocando e fundos
+    pers_iniciar(); // ícones, fotos e vozes dos personagens
+    est_esc_hook = ui_esc_jogo; // ESC abre o menu de pausa durante a partida
+    ui_reset_jogo();
+
+    // Iniciaalizando a arvoreAVL da caderneta
+    ArvAVL* CADERNETA;
+    CADERNETA=criarAVL();
+    carregarCaderneta(CADERNETA);
+
+    int sair = 0;
+    while (!sair) {
+        switch (ui_menu_principal()) {
+            case UI_MENU_JOGAR:     jogar(CADERNETA);                 break;
+            case UI_MENU_COMO:      ui_como_jogar();                  break;
+            case UI_MENU_MURAL:     ui_mural(NULL, 0, "Voltar");      break;
+            case UI_MENU_CADERNETA: ui_caderneta(CADERNETA);          break;
+            case UI_MENU_SAIR:      sair = 1;                         break;
+        }
+    }
+
+    liberaABB(CADERNETA);
+    pers_finalizar();
+    est_finalizar();
+    CloseWindow();
+    return 0;
+}
