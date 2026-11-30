@@ -1,0 +1,73 @@
+name: Gerar versao WEB do Truco
+
+on:
+  push:
+    branches: [ main, master ]
+    paths: [ 'app/src/main/cpp/jogo/**', 'app/src/main/assets/**', 'web/**', '.github/workflows/web.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.64
+
+      - name: Compilar raylib para web
+        run: |
+          git clone --depth 1 --branch 5.5 https://github.com/raysan5/raylib.git /tmp/raylib
+          cd /tmp/raylib/src
+          make PLATFORM=PLATFORM_WEB -j4
+
+      - name: Montar os arquivos do jogo
+        run: |
+          rm -rf site pacote && mkdir -p site pacote
+          cp -r app/src/main/assets/. pacote/
+          rm -rf pacote/musicas && cp -r web/musicas pacote/musicas   # músicas menores para o celular
+          cd app/src/main/cpp/jogo
+          emcc main.c -o ../../../../../site/index.html \
+            -Os -DPLATFORM_WEB -I/tmp/raylib/src /tmp/raylib/src/libraylib.a \
+            -sUSE_GLFW=3 -sASYNCIFY -sASYNCIFY_STACK_SIZE=262144 \
+            -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728 -sSTACK_SIZE=1048576 \
+            -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 \
+            --shell-file ../../../../../web/shell.html \
+            --preload-file ../../../../../pacote@/
+          cd ../../../../..
+          touch site/.nojekyll
+          ls -la site
+
+      - name: Empacotar
+        run: cd site && zip -r ../truco_web.zip . && cd .. && ls -la truco_web.zip
+
+      - name: Publicar em Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create web-${{ github.run_number }} truco_web.zip --title "Truco WEB ${{ github.run_number }}" --notes "Versao para navegador (iPhone/Android/PC)" 
+
+      - name: Subir para o GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  pages:
+    needs: web
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.dep.outputs.page_url }}
+    steps:
+      - id: dep
+        uses: actions/deploy-pages@v4
+        continue-on-error: true

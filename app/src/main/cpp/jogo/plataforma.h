@@ -13,6 +13,11 @@
   extern struct android_app *GetAndroidApp(void);
 #endif
 
+#ifdef __EMSCRIPTEN__
+  #define TRUCO_WEB 1 /* navegador (iPhone, Android, PC): compilado com emscripten */
+  #include <emscripten.h>
+#endif
+
 #ifdef TRUCO_ANDROID
   #include <android/native_window.h>
   /* A raylib 5.5 não reage ao giro da tela no Android: ela fixa o tamanho lógico em InitWindow e
@@ -21,7 +26,7 @@
   #include "rlgl.h"
 #endif
 
-#if defined(TRUCO_ANDROID) || defined(TRUCO_TECLADO)
+#if defined(TRUCO_ANDROID) || defined(TRUCO_TECLADO) || defined(TRUCO_WEB)
   #define TRUCO_TOQUE 1 /* tela de toque: teclado virtual e botão Voltar */
 #endif
 

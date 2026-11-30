@@ -123,6 +123,19 @@ static Vector2 est_mouse(void) { /* toque -> coordenadas do jogo */
 #define GetMousePosition est_mouse
 #endif
 
+#ifdef TRUCO_WEB
+/* No navegador o toque vira "mouse" só na posição; o clique em si não é confiável (o botão sobe e
+ * desce no mesmo quadro). Então o dedo na tela é tratado como o botão esquerdo do mouse. */
+static int est_dedo = 0, est_dedo_ant = 0;
+static void est_dedo_atualiza(void) { est_dedo_ant = est_dedo; est_dedo = GetTouchPointCount() > 0; }
+static int est_web_press(int b) { return IsMouseButtonPressed(b) || (b == MOUSE_BUTTON_LEFT && est_dedo && !est_dedo_ant); }
+static int est_web_solto(int b) { return IsMouseButtonReleased(b) || (b == MOUSE_BUTTON_LEFT && !est_dedo && est_dedo_ant); }
+static int est_web_baixo(int b) { return IsMouseButtonDown(b) || (b == MOUSE_BUTTON_LEFT && est_dedo); }
+#define IsMouseButtonPressed est_web_press
+#define IsMouseButtonReleased est_web_solto
+#define IsMouseButtonDown est_web_baixo
+#endif
+
 /* ===================================================================== */
 /*                               FONTES                                  */
 /* ===================================================================== */
@@ -529,6 +542,9 @@ static void est_ajusta_canvas(void) {
 
 /* Todo frame de qualquer tela começa e termina com estas duas funções */
 static void est_begin(void) {
+#ifdef TRUCO_WEB
+    est_dedo_atualiza();
+#endif
     est_ajusta_canvas();
     int pediuEsc = IsKeyPressed(KEY_ESCAPE) || est_esc_virtual;
 #ifdef TRUCO_ANDROID

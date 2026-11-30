@@ -105,10 +105,12 @@ int main(void) {
 
     // As pastas "musicas", "fundos", "imagens" e "fonts" ficam junto do executável.
     // Se o jogo foi aberto de outra pasta, vai para a pasta do executável.
-#ifndef TRUCO_ANDROID
+#if !defined(TRUCO_ANDROID) && !defined(TRUCO_WEB)
     if (!DirectoryExists("fundos") || !DirectoryExists("musicas"))
         ChangeDirectory(GetApplicationDirectory());
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_RESIZABLE);
+#elif defined(TRUCO_WEB)
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE); // navegador: a tela acompanha a janela
 #else
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT); // celular: tela cheia sempre, os arquivos ficam dentro do APK
 #endif
@@ -117,12 +119,14 @@ int main(void) {
 #else
     InitWindow(EST_LARGURA, EST_ALTURA, "Truco - Bar do Pato");
 #endif
-#ifndef TRUCO_ANDROID
+#if !defined(TRUCO_ANDROID) && !defined(TRUCO_WEB)
     { Image ic = LoadImage("imagens/icone.png"); // ícone da janela e da barra de tarefas
       if (ic.data) { SetWindowIcon(ic); UnloadImage(ic); } }
 #endif
     SetExitKey(KEY_NULL); // O ESC NÃO fecha o jogo: para sair existe o botão "Sair do jogo" na tela inicial
-    SetTargetFPS(60);
+#ifndef TRUCO_WEB
+    SetTargetFPS(60); // no navegador o ritmo vem do WindowShouldClose (emscripten_sleep)
+#endif
 
     est_iniciar(); // fontes, música aleatória tocando e fundos
     pers_iniciar(); // ícones, fotos e vozes dos personagens

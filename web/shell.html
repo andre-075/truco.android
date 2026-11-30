@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Truco">
+<title>Truco - Bar do Pato</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavior:none;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+  canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;height:100dvh;display:block;touch-action:none;outline:none}
+  #carga{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    color:#f4e9d0;font-family:system-ui,sans-serif;background:#1b0f0a;z-index:2;text-align:center;padding:24px}
+  #carga h1{margin:0 0 18px;font-size:28px}
+  #barra{width:min(320px,80vw);height:10px;background:#3a2519;border-radius:6px;overflow:hidden}
+  #barra i{display:block;height:100%;width:0;background:#e0a526}
+  #msg{margin-top:14px;font-size:14px;opacity:.8}
+</style>
+</head>
+<body>
+<div id="carga"><h1>🃏 Truco</h1><div id="barra"><i id="prog"></i></div><div id="msg">Carregando…</div></div>
+<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<script>
+  var cv = document.getElementById('canvas');
+  // o dedo não pode rolar/dar zoom na página nem gerar cliques "fantasma" depois do toque
+  ['touchstart','touchmove','touchend','touchcancel'].forEach(function(t){
+    cv.addEventListener(t, function(e){ e.preventDefault(); }, {passive:false});
+  });
+  document.addEventListener('gesturestart', function(e){ e.preventDefault(); });
+  var Module = {
+    canvas: cv,
+    print: function(t){ console.log(t); },
+    printErr: function(t){ console.warn(t); },
+    setStatus: function(s){
+      var m = /(\d+(?:\.\d+)?)\/(\d+)/.exec(s || '');
+      if (m) document.getElementById('prog').style.width = (100*m[1]/m[2]) + '%';
+      if (s) document.getElementById('msg').textContent = s;
+    },
+    postRun: [function(){ setTimeout(function(){ document.getElementById('carga').style.display='none'; }, 600); }]
+  };
+  window.onerror = function(m){ document.getElementById('msg').textContent = 'Erro: ' + m; };
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>
