@@ -37,7 +37,6 @@ jobs:
             -Os -DPLATFORM_WEB -I/tmp/raylib/src /tmp/raylib/src/libraylib.a \
             -sUSE_GLFW=3 -sASYNCIFY -sASYNCIFY_STACK_SIZE=262144 \
             -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728 -sSTACK_SIZE=1048576 \
-            -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 \
             --shell-file ../../../../../web/shell.html \
             --preload-file ../../../../../pacote@/
           cd ../../../../..
