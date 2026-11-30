@@ -28,6 +28,9 @@
   ['touchstart','touchmove','touchend','touchcancel'].forEach(function(t){
     cv.addEventListener(t, function(e){ e.preventDefault(); }, {passive:false});
   });
+  // anota toques para o jogo (um toque rápido pode subir e descer dentro do mesmo quadro)
+  cv.addEventListener('touchstart', function(){ Module.ld = 1; }, {passive:false});
+  ['touchend','touchcancel'].forEach(function(t){ cv.addEventListener(t, function(){ Module.ls = 1; }, {passive:false}); });
   document.addEventListener('gesturestart', function(e){ e.preventDefault(); });
   var Module = {
     canvas: cv,

@@ -126,11 +126,17 @@ static Vector2 est_mouse(void) { /* toque -> coordenadas do jogo */
 #ifdef TRUCO_WEB
 /* No navegador o toque vira "mouse" só na posição; o clique em si não é confiável (o botão sobe e
  * desce no mesmo quadro). Então o dedo na tela é tratado como o botão esquerdo do mouse. */
-static int est_dedo = 0, est_dedo_ant = 0;
-static void est_dedo_atualiza(void) { est_dedo_ant = est_dedo; est_dedo = GetTouchPointCount() > 0; }
-static int est_web_press(int b) { return IsMouseButtonPressed(b) || (b == MOUSE_BUTTON_LEFT && est_dedo && !est_dedo_ant); }
-static int est_web_solto(int b) { return IsMouseButtonReleased(b) || (b == MOUSE_BUTTON_LEFT && !est_dedo && est_dedo_ant); }
-static int est_web_baixo(int b) { return IsMouseButtonDown(b) || (b == MOUSE_BUTTON_LEFT && est_dedo); }
+static int est_t_press = 0, est_t_solta = 0, est_t_baixo = 0;
+/* o shell (web/shell.html) anota cada toque/soltura; aqui lemos e zeramos a anotação */
+EM_JS(int, est_js_toma, (int qual), { var k = qual ? 'ls' : 'ld'; var v = Module[k] | 0; Module[k] = 0; return v; });
+static void est_dedo_atualiza(void) {
+    est_t_press = est_js_toma(0);
+    est_t_solta = est_js_toma(1);
+    est_t_baixo = est_t_press || GetTouchPointCount() > 0;
+}
+static int est_web_press(int b) { return IsMouseButtonPressed(b) || (b == MOUSE_BUTTON_LEFT && est_t_press); }
+static int est_web_solto(int b) { return IsMouseButtonReleased(b) || (b == MOUSE_BUTTON_LEFT && est_t_solta); }
+static int est_web_baixo(int b) { return IsMouseButtonDown(b) || (b == MOUSE_BUTTON_LEFT && est_t_baixo); }
 #define IsMouseButtonPressed est_web_press
 #define IsMouseButtonReleased est_web_solto
 #define IsMouseButtonDown est_web_baixo
