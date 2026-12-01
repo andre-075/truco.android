@@ -1,0 +1,12 @@
+# Receita para o Render criar o servidor de salas sozinho.
+# No Render: New > Blueprint > escolha este repositorio. Ou New > Web Service e aponte a
+# pasta "servidor" com o comando "node servidor.js".
+services:
+  - type: web
+    name: truco-salas
+    runtime: node
+    plan: free
+    rootDir: servidor
+    buildCommand: ""
+    startCommand: node servidor.js
+    healthCheckPath: /

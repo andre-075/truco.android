@@ -177,7 +177,10 @@ void respostaTruco(tp_truco* t, int dupla, int placar[], tp_fila *Jogadores, Arv
     }
 
     g_ui.esconderMao = 1; //enquanto a dupla responde, as cartas do jogador da vez ficam viradas para baixo
+    //No online, quem responde pelos dois é o primeiro jogador da dupla na ordem da fila (igual nos 4 aparelhos)
+    ui_lugar_resposta = ui_lugar_da_dupla(Jogadores, dupla);
     int resp = ui_escolha(titulo, ops, n) + 1; //1: Aceita o truco || 2: Corre do truco || 3: Aumenta a aposta
+    ui_lugar_resposta = -1;
     g_ui.esconderMao = 0;
 
     int falante = pers_sorteia_da_dupla(Jogadores, dupla); //um dos dois jogadores da dupla fala a resposta

@@ -17,6 +17,7 @@
 #include "var.h"
 #include "rodadas.h"
 #include "caderneta.h"
+#include "ui_online.h" // truco online: salas e partida em rede (só no navegador)
 
 /* Joga UMA partida (até uma dupla chegar a 12 pontos), mostra o VAR e o mural no final
  * e devolve 1 se os jogadores querem jogar de novo ou 0 se querem voltar ao menu. */
@@ -148,6 +149,9 @@ int main(void) {
             case UI_MENU_MURAL:     ui_mural(NULL, 0, "Voltar");      break;
             case UI_MENU_CADERNETA: ui_caderneta(CADERNETA);          break;
             case UI_MENU_CREDITOS:  ui_creditos();                    break;
+#ifdef TRUCO_REDE
+            case UI_MENU_ONLINE:    jogar_online(CADERNETA);          break;
+#endif
             case UI_MENU_SAIR:      sair = 1;                         break;
         }
     }

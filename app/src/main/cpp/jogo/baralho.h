@@ -9,6 +9,7 @@
 #include "tipos.h"
 #include "fila.h"
 #include "pilha.h"
+#include "rede.h"
 #include "ui.h"
 
 void randomizador(tp_pilha* ordem) { //função para o embaralhamento
@@ -28,8 +29,10 @@ void randomizador(tp_pilha* ordem) { //função para o embaralhamento
     }
 
     //pega o número do vetor embaralhando e troca ele de lugar de acordo com um número aleatório, embaralhando os índices
+    //No online os quatro aparelhos precisam tirar exatamente as mesmas cartas, então o sorteio sai de
+    //um gerador nosso, com a mesma semente para todos (rand() muda de computador para computador).
     for (int i = 40 - 1; i > 0; i--) {
-        int j = rand() % (i + 1);
+        int j = (rede_on ? rede_rand() : rand()) % (i + 1);
         int suporte = embaralhando[i];
         embaralhando[i] = embaralhando[j];
         embaralhando[j] = suporte;

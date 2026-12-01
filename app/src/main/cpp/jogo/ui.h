@@ -17,6 +17,7 @@
 #include "listade.h"
 #include "arvoreavl.h"
 #include "mural.h"
+#include "rede.h"
 
 /* Tudo o que a mesa precisa saber para se desenhar */
 typedef struct {
@@ -41,6 +42,7 @@ typedef struct {
     char assento[4][50];    /* nomes na ordem do cadastro: 0 baixo, 1 esquerda, 2 cima, 3 direita */
     int assentoDupla[4];
     int assentoPers[4];     /* personagem sentado em cada cadeira (-1 = nenhum) */
+    char nomeVez[50];       /* de quem é a vez (online: pode não ser o 1º da fila local) */
 } UIJogo;
 
 static UIJogo g_ui;
@@ -87,6 +89,68 @@ static void ui_nomes_dupla(tp_fila *f, int dupla, char *out, size_t n) {
             k++;
         }
     }
+}
+
+/* ===================================================================== */
+/*                     AJUDA PARA A PARTIDA ONLINE                       */
+/* ===================================================================== */
+/* Pega na fila o jogador dono DESTE aparelho (só faz sentido no online). */
+static int ui_meu_jogador(tp_jogador *saida) {
+    if (!g_ui.fila || rede_lugar < 0 || rede_lugar >= REDE_LUGARES || !rede_nome[rede_lugar][0]) return 0;
+    tp_fila c = *g_ui.fila;
+    tp_jogador j;
+    while (!filaVazia(&c)) {
+        removeFila(&c, &j);
+        if (strcmp(j.nome, rede_nome[rede_lugar]) == 0) { *saida = j; return 1; }
+    }
+    return 0;
+}
+
+/* Lugar (0..3) de quem está na vez agora */
+static int ui_lugar_vez(void) {
+    tp_jogador vez;
+    if (!g_ui.fila || filaVazia(g_ui.fila)) return -1;
+    topoFila(g_ui.fila, &vez);
+    return rede_lugar_de(vez.nome);
+}
+
+/* Lugar do primeiro jogador da dupla na ordem da fila: é ele quem responde ao truco pelos dois.
+ * Como a fila é igual nos quatro aparelhos, todos escolhem o mesmo. */
+static int ui_lugar_da_dupla(tp_fila *f, int dupla) {
+    if (!f) return -1;
+    tp_fila c = *f;
+    tp_jogador j;
+    while (!filaVazia(&c)) {
+        removeFila(&c, &j);
+        if (j.dupla == dupla) return rede_lugar_de(j.nome);
+    }
+    return -1;
+}
+
+/* Volta para a página inicial de qualquer lugar do jogo (ESC, "Sair", queda de conexão) */
+static jmp_buf ui_voltar_menu;
+static int ui_voltar_armado = 0;
+
+/* Quem deve responder a pergunta da vez (-1 = o jogador da vez). truco.h ajusta antes de perguntar. */
+static int ui_lugar_resposta = -1;
+
+static void ui_rede_abortar(void);   /* definida mais abaixo (precisa do ui_aviso) */
+
+/* Lê a rede e devolve 1 quando chega a jogada esperada. Se alguém sumiu, encerra a partida. */
+static int ui_rede_pega(int tipo, int lugar, int *v1, int *v2) {
+    rede_bombear();
+    if (rede_caiu) ui_rede_abortar();
+    RedeAcao a;
+    if (rede_colhe(tipo, lugar, &a)) { *v1 = a.v1; *v2 = a.v2; return 1; }
+    return 0;
+}
+
+/* Nome bonitinho de um lugar da mesa */
+static const char *ui_nome_lugar(int lugar) {
+    static char n[60];
+    if (lugar < 0 || lugar >= REDE_LUGARES || !rede_nome[lugar][0]) return "o outro jogador";
+    est_capitaliza(rede_nome[lugar], n, sizeof n);
+    return n;
 }
 
 /* ===================================================================== */
@@ -541,13 +605,19 @@ static int ui_desenha_jogo(int modo) {
     tp_jogador vez;
     int temVez = g_ui.fila && !filaVazia(g_ui.fila);
     if (temVez) topoFila(g_ui.fila, &vez);
+    const char *daVez = g_ui.nomeVez[0] ? g_ui.nomeVez : (temVez ? vez.nome : "");
     for (int s = 0; s < 4; s++)
-        ui_assento(s, temVez && g_ui.assentosOk && strcmp(g_ui.assento[s], vez.nome) == 0);
+        ui_assento(s, daVez[0] && g_ui.assentosOk && strcmp(g_ui.assento[s], daVez) == 0);
 
     ui_desenha_punho();
 
     /* --- mão do jogador da vez (+ botões do turno) --- */
-    if (temVez) clicada = ui_desenha_mao(&vez, modo);
+    /* No online cada aparelho mostra as cartas do SEU dono, nunca as de quem está jogando. */
+    if (temVez) {
+        tp_jogador minha;
+        if (rede_on && ui_meu_jogador(&minha)) { g_ui.esconderMao = 0; clicada = ui_desenha_mao(&minha, modo); }
+        else clicada = ui_desenha_mao(&vez, modo);
+    }
     if (modo == 2) {
         Rectangle bRoubar = rt ? (Rectangle){36, 1092, 312, 100}  : (Rectangle){1040, 566, 228, 62};
         Rectangle bTruco   = rt ? (Rectangle){372, 1092, 312, 100} : (Rectangle){1040, 640, 228, 62};
@@ -583,6 +653,43 @@ static float ui_larg_prompt(void) { return EST_RETRATO ? (EST_LARGURA - 60) : (g
 
 /* Lista de botões. Retorna o índice escolhido (0..n-1). Também aceita as teclas 1..9. */
 static int ui_escolha(const char *titulo, const char **ops, int n) {
+#ifdef TRUCO_REDE
+    if (rede_on) {
+        int lugar = ui_lugar_resposta >= 0 ? ui_lugar_resposta : ui_lugar_vez();
+        int meu = (lugar == rede_lugar), enviei = 0;
+        for (;;) {
+            float bh = 46, bg = 10, w = ui_larg_prompt();
+            char espera[200];
+            snprintf(espera, sizeof espera, "%s\n\nEsperando %s responder...", titulo, ui_nome_lugar(lugar));
+            const char *txt = (meu && !enviei) ? titulo : espera;
+            float th = est_quebra(txt, 0, 0, w - 32, 19, EST_CREME, 0);
+            Rectangle p = ui_rect_prompt(th + 14 + ((meu && !enviei) ? n * (bh + bg) : 0));
+            int sel = -1;
+            est_begin();
+            ui_desenha_jogo(0);
+            est_painel(p);
+            est_quebra(txt, p.x + 16, p.y + 14, p.width - 32, 19, EST_CREME, 1);
+            if (meu && !enviei) {
+                for (int i = 0; i < n; i++) {
+                    Rectangle b = {p.x + 16, p.y + 14 + th + 14 + i * (bh + bg), p.width - 32, bh};
+                    Color c = (Color){70, 58, 50, 255};
+                    if (i == 0) c = EST_VERDE;
+                    if (n > 1 && i == 1 && strncmp(ops[i], "Correr", 6) == 0) c = EST_VERMELHO;
+                    if (est_botao(b, ops[i], 19, c)) sel = i;
+                }
+                for (int i = 0; i < n && i < 9; i++) if (IsKeyPressed(KEY_ONE + i)) sel = i;
+            }
+            est_end();
+            if (sel >= 0) { rede_manda_acao(REDE_ESCOLHA, sel, 0); enviei = 1; }
+            int v1, v2;
+            if (ui_rede_pega(REDE_ESCOLHA, lugar, &v1, &v2)) {
+                if (v1 < 0) v1 = 0;
+                if (v1 >= n) v1 = n - 1;
+                return v1;
+            }
+        }
+    }
+#endif
     for (;;) {
         float bh = 46, bg = 10;
         float w = ui_larg_prompt();
@@ -614,6 +721,32 @@ static void ui_aviso(const char *fmt, ...) {
     va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
+#ifdef TRUCO_REDE
+    /* No online ninguém pode ficar esperando os outros três clicarem em OK: o aviso aparece,
+     * mostra uma barrinha de tempo e sai sozinho (dá para pular com um clique). */
+    if (rede_on) {
+        double t0 = GetTime();
+        double dur = 2.2 + 0.035 * (double)strlen(buf);
+        if (dur > 6.0) dur = 6.0;
+        for (;;) {
+            float w = ui_larg_prompt();
+            float th = est_quebra(buf, 0, 0, w - 32, 20, EST_CREME, 0);
+            Rectangle p = ui_rect_prompt(th + 14 + 22);
+            double passou = GetTime() - t0;
+            est_begin();
+            ui_desenha_jogo(0);
+            est_painel(p);
+            est_quebra(buf, p.x + 16, p.y + 14, p.width - 32, 20, EST_CREME, 1);
+            float bx = p.x + 16, by = p.y + 14 + th + 10, bw = p.width - 32;
+            DrawRectangleRounded((Rectangle){bx, by, bw, 5}, 1.0f, 6, (Color){255, 255, 255, 55});
+            DrawRectangleRounded((Rectangle){bx, by, bw * (float)(passou / dur), 5}, 1.0f, 6, EST_AMARELO);
+            int pular = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE);
+            est_end();
+            rede_bombear();                 /* não perde o que chega enquanto o aviso está na tela */
+            if (passou >= dur || pular) return;
+        }
+    }
+#endif
     for (;;) {
         float w = ui_larg_prompt();
         float th = est_quebra(buf, 0, 0, w - 32, 20, EST_CREME, 0);
@@ -630,8 +763,53 @@ static void ui_aviso(const char *fmt, ...) {
     }
 }
 
+/* Alguém fechou o jogo no meio da partida: não dá para continuar com três. */
+static void ui_rede_abortar(void) {
+    char quem[60];
+    snprintf(quem, sizeof quem, "%s", rede_caiu_nome[0] ? rede_caiu_nome : "Um jogador");
+    rede_on = 0;                 /* a partir daqui tudo volta a ser tela local */
+    rede_caiu = 0;
+    rede_fechar();
+    est_capitaliza(quem, quem, sizeof quem);
+    ui_aviso("%s saiu da partida.\nSem os quatro na mesa o jogo não tem como continuar.", quem);
+    if (ui_voltar_armado) longjmp(ui_voltar_menu, 1);
+}
+
 /* Escolher uma carta da mão clicando nela (ou digitando 1, 2, 3). Retorna 0..n-1, ou -1 se cancelar. */
 static int ui_escolha_carta(const char *titulo, int permiteCancelar) {
+#ifdef TRUCO_REDE
+    if (rede_on) {
+        int lugar = ui_lugar_vez(), meu = (lugar == rede_lugar), enviei = 0;
+        for (;;) {
+            float w = ui_larg_prompt();
+            char espera[220];
+            snprintf(espera, sizeof espera, "%s está tentando a sorte...", ui_nome_lugar(lugar));
+            const char *txt = (meu && !enviei) ? titulo : espera;
+            float th = est_quebra(txt, 0, 0, w - 32, 19, EST_CREME, 0);
+            Rectangle p = ui_rect_prompt(th + 14 + ((meu && !enviei) ? (permiteCancelar ? 56 : 24) : 4));
+            int sel = -1;
+            est_begin();
+            int c = ui_desenha_jogo((meu && !enviei) ? 1 : 0);
+            est_painel(p);
+            est_quebra(txt, p.x + 16, p.y + 14, p.width - 32, 19, EST_CREME, 1);
+            if (meu && !enviei) {
+                est_texto("Clique em uma carta.", p.x + 16, p.y + 14 + th + 6, 16, EST_CINZA);
+                if (c >= 0) sel = c;
+                if (permiteCancelar &&
+                    est_botao((Rectangle){p.x + 16, p.y + 14 + th + 34, p.width - 32, 42}, "Cancelar", 18, EST_VERMELHO))
+                    sel = -2;
+                tp_jogador minha;
+                if (ui_meu_jogador(&minha))
+                    for (int i = 0; i < minha.cartasRestantes && i < 9; i++)
+                        if (IsKeyPressed(KEY_ONE + i)) sel = i;
+            }
+            est_end();
+            if (sel != -1) { rede_manda_acao(REDE_CARTA, sel == -2 ? -1 : sel, 0); enviei = 1; }
+            int v1, v2;
+            if (ui_rede_pega(REDE_CARTA, lugar, &v1, &v2)) return v1;
+        }
+    }
+#endif
     for (;;) {
         float w = ui_larg_prompt();
         float th = est_quebra(titulo, 0, 0, w - 32, 19, EST_CREME, 0);
@@ -666,6 +844,49 @@ static int ui_turno(int podeTruco, const char *rotuloTruco, int *carta) {
     g_ui.podeTruco = podeTruco;
     snprintf(g_ui.rotuloTruco, sizeof g_ui.rotuloTruco, "%s", rotuloTruco);
     ui_drag_idx = -1;
+#ifdef TRUCO_REDE
+    if (rede_on) {
+        int lugar = ui_lugar_vez(), meu = (lugar == rede_lugar), enviei = 0;
+        for (;;) {
+            char nome[60], t[220];
+            tp_jogador vez;
+            g_ui.cartaSolta = -1;
+            g_ui.acaoPedida = 0;
+            int agindo = meu && !enviei;      /* só quem está na vez mexe nas cartas */
+            est_begin();
+            ui_desenha_jogo(agindo ? 2 : 0);
+            if (g_ui.fila && !filaVazia(g_ui.fila)) {
+                topoFila(g_ui.fila, &vez);
+                est_capitaliza(vez.nome, nome, sizeof nome);
+                if (agindo)
+                    snprintf(t, sizeof t, "Sua vez (Dupla %d).\nArraste uma carta até a mesa (ou tecle 1, 2, 3).%s", vez.dupla,
+                             podeTruco ? "" : "\nSua dupla não pode pedir truco agora.");
+                else if (meu)
+                    snprintf(t, sizeof t, "Jogada enviada...");
+                else
+                    snprintf(t, sizeof t, "Vez de %s (Dupla %d).\nEsperando a jogada...", nome, vez.dupla);
+                float th = est_quebra(t, 0, 0, ui_larg_prompt() - 32, 17, EST_CREME, 0);
+                Rectangle p = ui_rect_prompt(th);
+                est_painel(p);
+                est_quebra(t, p.x + 16, p.y + 14, p.width - 32, 17, EST_CREME, 1);
+            }
+            est_end();
+            if (agindo) {
+                int tecla = -1;
+                tp_jogador minha;
+                if (ui_meu_jogador(&minha))
+                    for (int i = 0; i < minha.cartasRestantes && i < 3; i++)
+                        if (IsKeyPressed(KEY_ONE + i)) tecla = i;
+                if (g_ui.cartaSolta >= 0)      { rede_manda_acao(REDE_TURNO, UI_ACAO_CARTA, g_ui.cartaSolta); enviei = 1; }
+                else if (tecla >= 0)           { rede_manda_acao(REDE_TURNO, UI_ACAO_CARTA, tecla);           enviei = 1; }
+                else if (g_ui.acaoPedida)      { rede_manda_acao(REDE_TURNO, g_ui.acaoPedida, -1);            enviei = 1; }
+                else if (podeTruco && IsKeyPressed(KEY_T)) { rede_manda_acao(REDE_TURNO, UI_ACAO_TRUCO, -1);  enviei = 1; }
+            }
+            int v1, v2;
+            if (ui_rede_pega(REDE_TURNO, lugar, &v1, &v2)) { *carta = v2; return v1; }
+        }
+    }
+#endif
     for (;;) {
         char nome[60], t[200];
         tp_jogador vez;
@@ -676,7 +897,7 @@ static int ui_turno(int podeTruco, const char *rotuloTruco, int *carta) {
         if (g_ui.fila && !filaVazia(g_ui.fila)) {
             topoFila(g_ui.fila, &vez);
             est_capitaliza(vez.nome, nome, sizeof nome);
-            snprintf(t, sizeof t, "Vez de %s (Dupla %d).\nArraste uma carta até a mesa.%s", nome, vez.dupla,
+            snprintf(t, sizeof t, "Vez de %s (Dupla %d).\nArraste uma carta até a mesa (ou tecle 1, 2, 3).%s", nome, vez.dupla,
                      podeTruco ? "" : "\nSua dupla não pode pedir truco agora.");
             float th = est_quebra(t, 0, 0, ui_larg_prompt() - 32, 17, EST_CREME, 0);
             Rectangle p = ui_rect_prompt(th);
@@ -686,6 +907,13 @@ static int ui_turno(int podeTruco, const char *rotuloTruco, int *carta) {
         est_end();
         if (g_ui.cartaSolta >= 0) { *carta = g_ui.cartaSolta; return UI_ACAO_CARTA; }
         if (g_ui.acaoPedida) return g_ui.acaoPedida;
+        /* atalho: 1, 2 ou 3 joga a carta sem precisar arrastar */
+        if (g_ui.fila && !filaVazia(g_ui.fila)) {
+            tp_jogador q;
+            topoFila(g_ui.fila, &q);
+            for (int i = 0; i < q.cartasRestantes && i < 3; i++)
+                if (IsKeyPressed(KEY_ONE + i)) { *carta = i; return UI_ACAO_CARTA; }
+        }
         if (podeTruco && IsKeyPressed(KEY_T)) return UI_ACAO_TRUCO;
     }
 }
@@ -714,8 +942,12 @@ static void ui_anima_quebra_mesa(void) {
 static void ui_define_assentos(tp_fila *f) {
     tp_fila c = *f;
     tp_jogador j;
-    for (int s = 0; s < 4 && !filaVazia(&c); s++) {
+    /* No online a mesa gira para que cada jogador se veja na cadeira de baixo. Girar mantém os
+     * parceiros de frente um para o outro (0 com 2, 1 com 3), então o desenho continua certo. */
+    int giro = (rede_on && rede_lugar > 0) ? rede_lugar : 0;
+    for (int i = 0; i < 4 && !filaVazia(&c); i++) {
         removeFila(&c, &j);
+        int s = (i - giro + 4) % 4;
         snprintf(g_ui.assento[s], sizeof g_ui.assento[s], "%s", j.nome);
         g_ui.assentoDupla[s] = j.dupla;
         g_ui.assentoPers[s] = j.personagem;
@@ -740,8 +972,7 @@ static void ui_reset_jogo(void) {
 /* ===================================================================== */
 /*                  MENU DO ESC (sair para a página inicial)             */
 /* ===================================================================== */
-static jmp_buf ui_voltar_menu;
-static int ui_voltar_armado = 0;
+
 
 static void ui_pausa(void) {
     int confirmar = 0, primeiro = 1;
@@ -1051,7 +1282,7 @@ static void ui_arco(float cx, float cy, float r0, float r1, float a0, float a1, 
     }
 }
 
-static int ui_skill_check(void) {
+static int ui_skill_check_local(void) {
     int rapido = rand() % 2;
     float vel = rapido ? 640.0f + (float)(rand() % 100) : 400.0f + (float)(rand() % 80); /* graus por segundo */
     float larg = rapido ? 26.0f : 30.0f;                                /* zona amarela mais estreita = mais difícil */
@@ -1108,6 +1339,32 @@ static int ui_skill_check(void) {
     }
 }
 
+/* No online só quem está roubando joga o teste de reflexo; os outros três esperam e recebem
+ * o resultado pela rede (confiança entre amigos: é o aparelho dele que diz se acertou). */
+static int ui_skill_check(void) {
+#ifdef TRUCO_REDE
+    if (rede_on) {
+        int lugar = ui_lugar_vez(), meu = (lugar == rede_lugar), enviei = 0;
+        if (meu) { rede_manda_acao(REDE_SORTE, ui_skill_check_local() ? 1 : 0, 0); enviei = 1; }
+        (void)enviei;
+        for (;;) {
+            char t[200];
+            snprintf(t, sizeof t, meu ? "Resultado enviado..." : "%s está tentando a sorte...", ui_nome_lugar(lugar));
+            float th = est_quebra(t, 0, 0, ui_larg_prompt() - 32, 19, EST_CREME, 0);
+            Rectangle p = ui_rect_prompt(th);
+            est_begin();
+            ui_desenha_jogo(0);
+            est_painel(p);
+            est_quebra(t, p.x + 16, p.y + 14, p.width - 32, 19, EST_CREME, 1);
+            est_end();
+            int v1, v2;
+            if (ui_rede_pega(REDE_SORTE, lugar, &v1, &v2)) return v1 ? 1 : 0;
+        }
+    }
+#endif
+    return ui_skill_check_local();
+}
+
 /* ===================================================================== */
 /*                     TELA INICIAL E "O QUE É TRUCO?"                   */
 /* ===================================================================== */
@@ -1117,6 +1374,7 @@ static int ui_skill_check(void) {
 #define UI_MENU_CADERNETA 4
 #define UI_MENU_CREDITOS 5
 #define UI_MENU_SAIR 6
+#define UI_MENU_ONLINE 7
 
 /* Tela inicial: fundo = foto do Bar do Pato. O único jeito de fechar o jogo é o botão "Sair do jogo"
  * (o ESC foi desativado em main.c) - ou o X da janela. */
@@ -1126,20 +1384,35 @@ static int ui_menu_principal(void) {
     while (!sel) {
         ui_esc_pedido = 0; /* na página inicial o ESC não faz nada */
         est_begin();
-        Rectangle p = EST_RETRATO ? (Rectangle){(EST_LARGURA - 420) / 2.0f, (EST_ALTURA - 608) / 2.0f, 420, 608}
-                                  : (Rectangle){60, 70, 420, 608};
+        Rectangle p = EST_RETRATO ? (Rectangle){(EST_LARGURA - 420) / 2.0f, (EST_ALTURA - 614) / 2.0f, 420, 614}
+                                  : (Rectangle){60, 70, 420, 614};
         est_painel(p);
         float cx = p.x + p.width / 2;
         est_texto_neg_centro("TRUCO", cx, p.y + 22, 88, EST_AMARELO);
         est_texto_centro("Bar do Pato", cx, p.y + 122, 30, EST_CREME);
-        const char *rot[6] = {"Iniciar jogo", "O que é Truco?", "Mural", "Caderneta", "Créditos", "Sair do jogo"};
-        for (int i = 0; i < 6; i++) {
+        /* "Jogar online" só existe na versão do navegador: é lá que o jogo fala com o servidor. */
+        const char *rot[7];
+        int id[7], nb = 0;
+        rot[nb] = "Iniciar jogo";   id[nb++] = UI_MENU_JOGAR;
+#ifdef TRUCO_REDE
+        rot[nb] = "Jogar online";   id[nb++] = UI_MENU_ONLINE;
+#endif
+        rot[nb] = "O que é Truco?"; id[nb++] = UI_MENU_COMO;
+        rot[nb] = "Mural";          id[nb++] = UI_MENU_MURAL;
+        rot[nb] = "Caderneta";      id[nb++] = UI_MENU_CADERNETA;
+        rot[nb] = "Créditos";       id[nb++] = UI_MENU_CREDITOS;
+        rot[nb] = "Sair do jogo";   id[nb++] = UI_MENU_SAIR;
+        float passo = 416.0f / nb, bh = passo - 12;
+        if (bh > 52) bh = 52;
+        if (bh < 42) bh = 42;
+        for (int i = 0; i < nb; i++) {
             Color c = (Color){70, 58, 50, 255};
-            if (i == 0) c = EST_VERDE;
-            if (i == 5) c = EST_VERMELHO;
-            if (est_botao((Rectangle){p.x + 40, p.y + 178 + i * 64, p.width - 80, 50}, rot[i], 24, c)) sel = i + 1;
+            if (id[i] == UI_MENU_JOGAR)  c = EST_VERDE;
+            if (id[i] == UI_MENU_ONLINE) c = (Color){45, 95, 130, 255};
+            if (id[i] == UI_MENU_SAIR)   c = EST_VERMELHO;
+            if (est_botao((Rectangle){p.x + 40, p.y + 170 + i * passo, p.width - 80, bh}, rot[i], 24, c)) sel = id[i];
         }
-        est_texto_centro("Música: botões no canto superior direito", cx, p.y + p.height - 28, 14, EST_CINZA);
+        est_texto_centro("Música: botões no canto superior direito", cx, p.y + p.height - 26, 14, EST_CINZA);
         est_end();
     }
     return sel;
