@@ -11,8 +11,8 @@
  * mesma ordem, eles chegam exatamente no mesmo resultado. É o que se chama de "passo travado".
  *
  * Mensagens (texto puro, campos separados por |):
- *   do jogador:  criar|nome|personagem
- *                entrar|CODIGO|nome|personagem
+ *   do jogador:  criar|CODIGO|senha|nome|personagem
+ *                entrar|CODIGO|senha|nome|personagem
  *                pers|n                       (trocou de personagem na sala de espera)
  *                comecar|semente              (só o dono da sala)
  *                a|tipo|v1|v2                 (uma jogada)
@@ -184,10 +184,13 @@ function trata(jog, linha) {
 
   if (cmd === 'criar') {
     if (jog.sala) return manda(jog, 'erro|Você já está em uma sala');
-    const sala = { codigo: novoCodigo(), jogadores: new Array(LUGARES).fill(null), comecou: false, visto: Date.now() };
+    const cod = limpa(c[1], 8).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (cod.length < 3) return manda(jog, 'erro|Nome de sala inválido (3 a 8 letras ou números).');
+    if (salas.has(cod)) return manda(jog, 'erro|Já existe uma sala com esse nome. Escolha outro.');
+    const sala = { codigo: cod, senha: limpa(c[2], 8), jogadores: new Array(LUGARES).fill(null), comecou: false, visto: Date.now() };
     salas.set(sala.codigo, sala);
-    jog.nome = limpa(c[1], 20) || 'Jogador';
-    jog.pers = parseInt(c[2], 10);
+    jog.nome = limpa(c[3], 20) || 'Jogador';
+    jog.pers = parseInt(c[4], 10);
     if (!Number.isInteger(jog.pers)) jog.pers = -1;
     entra(sala, jog);
     manda(jog, 'sala|' + sala.codigo + '|0');
@@ -200,8 +203,9 @@ function trata(jog, linha) {
     const sala = salas.get(limpa(c[1], 8).toUpperCase());
     if (!sala) return manda(jog, 'erro|Sala não encontrada. Confira o código.');
     if (sala.comecou) return manda(jog, 'erro|Essa partida já começou.');
-    jog.nome = limpa(c[2], 20) || 'Jogador';
-    jog.pers = parseInt(c[3], 10);
+    if ((sala.senha || '') !== limpa(c[2], 8)) return manda(jog, 'erro|Senha incorreta.');
+    jog.nome = limpa(c[3], 20) || 'Jogador';
+    jog.pers = parseInt(c[4], 10);
     if (!Number.isInteger(jog.pers)) jog.pers = -1;
     const lugar = entra(sala, jog);
     if (lugar < 0) return manda(jog, 'erro|Essa sala já está cheia.');

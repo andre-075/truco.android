@@ -24,58 +24,48 @@ static Rectangle ui_on_painel(float h) {
 /* ------------------------------------------------------------------ */
 /*                 Teclado de 4 letras para o código                   */
 /* ------------------------------------------------------------------ */
-static int ui_on_pede_codigo(char *cod, int max) {
-    const char *tec = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; /* sem I, O, 0 e 1: confundem */
+static int ui_on_pede_texto(const char *titulo, const char *dica, const char *botao, char *buf, int min, int max) {
+    const char *tec = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     int n = (int)strlen(tec);
-    cod[0] = 0;
+    buf[0] = 0;
     for (;;) {
-        int len = (int)strlen(cod);
-        Rectangle p = ui_on_painel(EST_RETRATO ? 620 : 540);
+        int len = (int)strlen(buf);
+        Rectangle p = ui_on_painel(EST_RETRATO ? 640 : 560);
         float cx = p.x + p.width / 2;
         est_begin();
         est_painel(p);
-        est_texto_neg_centro("Entrar em uma sala", cx, p.y + 22, 34, EST_AMARELO);
-        est_texto_centro("Digite o código de 4 letras que o dono da sala passou.", cx, p.y + 72, 18, EST_CREME);
+        est_texto_neg_centro(titulo, cx, p.y + 20, 32, EST_AMARELO);
+        est_texto_centro(dica, cx, p.y + 66, 17, EST_CREME);
+        Rectangle caixa = {p.x + 40, p.y + 100, p.width - 80, 62};
+        DrawRectangleRounded(caixa, 0.18f, 8, (Color){28, 22, 18, 235});
+        DrawRectangleLinesEx(caixa, 2, EST_AMARELO);
+        if (len) est_texto_neg_centro(buf, cx, caixa.y + 8, 44, EST_CREME);
+        else est_texto_centro("(vazio)", cx, caixa.y + 20, 20, EST_CINZA);
 
-        /* as 4 casinhas do código */
-        float cw = 62, cg = 14, x0 = cx - (4 * cw + 3 * cg) / 2, cy = p.y + 110;
-        for (int i = 0; i < 4; i++) {
-            Rectangle r = {x0 + i * (cw + cg), cy, cw, 74};
-            DrawRectangleRounded(r, 0.18f, 8, (Color){28, 22, 18, 235});
-            DrawRectangleLinesEx(r, 2, i == len ? EST_AMARELO : (Color){120, 100, 80, 255});
-            if (i < len) {
-                char u[2] = {cod[i], 0};
-                est_texto_neg_centro(u, r.x + cw / 2, r.y + 14, 44, EST_CREME);
-            }
-        }
-
-        /* teclado na tela (funciona no celular e no PC) */
-        float ty = cy + 96, kw = (p.width - 80 - 7 * 8) / 8.0f, kh = EST_RETRATO ? 62 : 46;
+        float ty = caixa.y + 78, kw = (p.width - 80 - 8 * 6) / 9.0f, kh = EST_RETRATO ? 58 : 44;
         for (int i = 0; i < n; i++) {
-            int l = i / 8, c = i % 8;
-            Rectangle r = {p.x + 40 + c * (kw + 8), ty + l * (kh + 8), kw, kh};
+            int l = i / 9, c = i % 9;
+            Rectangle r = {p.x + 40 + c * (kw + 6), ty + l * (kh + 6), kw, kh};
             char u[2] = {tec[i], 0};
-            if (est_botao_ex(r, u, EST_RETRATO ? 28 : 22, (Color){70, 58, 50, 255}, len < 4) && len < 4) {
-                cod[len] = tec[i];
-                cod[len + 1] = 0;
+            if (est_botao_ex(r, u, EST_RETRATO ? 26 : 21, (Color){70, 58, 50, 255}, len < max) && len < max) {
+                buf[len] = tec[i];
+                buf[len + 1] = 0;
             }
         }
-        float by = ty + 4 * (kh + 8) + 10;
+        float by = ty + 4 * (kh + 6) + 10;
         if (est_botao_ex((Rectangle){p.x + 40, by, p.width / 2 - 50, 52}, "Apagar", 20, EST_VERMELHO, len > 0) && len > 0)
-            cod[len - 1] = 0;
-        int ok = est_botao_ex((Rectangle){cx + 10, by, p.width / 2 - 50, 52}, "Entrar", 22, EST_VERDE, len == 4);
+            buf[len - 1] = 0;
+        int ok = est_botao_ex((Rectangle){cx + 10, by, p.width / 2 - 50, 52}, botao, 22, EST_VERDE, len >= min);
 
-        /* teclado de verdade */
         for (int ch = GetCharPressed(); ch; ch = GetCharPressed()) {
             if (ch >= 'a' && ch <= 'z') ch -= 32;
-            if (len < 4 && strchr(tec, ch)) { cod[len] = (char)ch; cod[++len] = 0; }
+            if (len < max && ch < 128 && strchr(tec, ch)) { buf[len] = (char)ch; buf[++len] = 0; }
         }
-        if (IsKeyPressed(KEY_BACKSPACE) && len > 0) cod[len - 1] = 0;
-        if (len == 4 && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER))) ok = 1;
+        if (IsKeyPressed(KEY_BACKSPACE) && len > 0) buf[len - 1] = 0;
+        if (len >= min && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER))) ok = 1;
         est_end();
         if (ok) return 1;
         if (ui_esc_sair()) return 0;
-        (void)max;
     }
 }
 
@@ -138,7 +128,7 @@ static int ui_on_sala(void) {
         est_painel(p);
         est_texto_neg_centro("Sala", cx, p.y + 18, 28, EST_CREME);
         est_texto_neg_centro(rede_sala[0] ? rede_sala : "....", cx, p.y + 52, 72, EST_AMARELO);
-        est_texto_centro("Passe esse código para os seus amigos.", cx, p.y + 136, 18, EST_CINZA);
+        est_texto_centro("Diga o nome da sala (e a senha) aos amigos.", cx, p.y + 136, 18, EST_CINZA);
 
         for (int i = 0; i < REDE_LUGARES; i++) {
             Rectangle r = {p.x + 40, p.y + 176 + i * 76, p.width - 80, 64};
@@ -195,7 +185,14 @@ static void jogar_online(ArvAVL *CADERNETA) {
 
     int modo = ui_on_inicio();
     if (!modo) return;
-    if (modo == 2 && !ui_on_pede_codigo(cod, sizeof cod)) return;
+    char senha[10] = "";
+    if (modo == 1) {
+        if (!ui_on_pede_texto("Criar sala", "Invente o nome da sala (3 a 8 letras ou números).", "Próximo", cod, 3, 8)) return;
+        if (!ui_on_pede_texto("Senha da sala", "Escolha uma senha (até 8) ou deixe vazio.", "Pronto", senha, 0, 8)) return;
+    } else {
+        if (!ui_on_pede_texto("Entrar em uma sala", "Digite o nome da sala que o dono criou.", "Próximo", cod, 3, 8)) return;
+        if (!ui_on_pede_texto("Senha da sala", "Digite a senha (vazio se não tem).", "Entrar", senha, 0, 8)) return;
+    }
 
     /* ESC daqui em diante volta para a página inicial e desliga a rede */
     if (setjmp(ui_voltar_menu) != 0) {
@@ -239,9 +236,9 @@ static void jogar_online(ArvAVL *CADERNETA) {
         est_end();
     }
 
-    char msg[120];
-    if (modo == 1) snprintf(msg, sizeof msg, "criar|%s|%d", nome, meuPers);
-    else           snprintf(msg, sizeof msg, "entrar|%s|%s|%d", cod, nome, meuPers);
+    char msg[160];
+    if (modo == 1) snprintf(msg, sizeof msg, "criar|%s|%s|%s|%d", cod, senha, nome, meuPers);
+    else           snprintf(msg, sizeof msg, "entrar|%s|%s|%s|%d", cod, senha, nome, meuPers);
     rede_enviar(msg);
 
     if (!ui_on_sala()) { ui_voltar_armado = 0; rede_fechar(); ui_reset_jogo(); est_usar_fundo(EST_FUNDO_INICIO); return; }

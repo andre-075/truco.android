@@ -197,7 +197,7 @@ static RedeAcao rede_fila[64];
 static int rede_fila_n = 0;
 
 /* Avisos que as telas de sala querem ver (lobby, começar, erro). */
-static char rede_sala[8] = "";
+static char rede_sala[16] = "";
 static char rede_lobby[REDE_LUGARES][50];
 static int  rede_lobby_pers[REDE_LUGARES];
 static int  rede_lobby_n = 0;
