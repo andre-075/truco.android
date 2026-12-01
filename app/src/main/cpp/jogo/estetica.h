@@ -374,7 +374,23 @@ static void est_definir_volume(float v) {
 static double est_voz_fim = 0;   /* até quando algum personagem está falando (a música abaixa) */
 static float  est_duck = 1.0f;
 
+/* A música de fundo fica parada enquanto roda o vídeo dos créditos (senão tocaria por cima dele). */
+static int est_musica_suspensa = 0;
+
+static void est_suspender_musica(void) {
+    if (est_musica_suspensa) return;
+    est_musica_suspensa = 1;
+    if (est_audio_ok && est_musica_carregada) PauseMusicStream(est_musica);
+}
+
+static void est_retomar_musica(void) {
+    if (!est_musica_suspensa) return;
+    est_musica_suspensa = 0;
+    if (est_audio_ok && est_musica_carregada) ResumeMusicStream(est_musica);
+}
+
 static void est_atualizar_musica(void) {
+    if (est_musica_suspensa) return;
     if (!est_audio_ok || !est_musica_carregada) return;
     UpdateMusicStream(est_musica);
     est_duck += (((GetTime() < est_voz_fim) ? 0.25f : 1.0f) - est_duck) * 0.12f; /* abaixa suave e volta suave */
@@ -482,12 +498,21 @@ static void est_barra_volume(Rectangle r) {
     DrawCircle((int)(r.x + r.width * v), (int)(r.y + r.height / 2), r.height * 0.9f, EST_CREME);
 }
 
+/* Nos créditos os controles somem para não atrapalhar o vídeo; voltam se o mouse subir até eles. */
+static int est_musica_oculta = 0;
+
 /* Controles de música (aparecem em TODAS as telas, no canto superior direito) */
 static void est_controles_musica(void) {
     float x = EST_LARGURA - 306.0f;
+#ifndef TRUCO_TOQUE
+    if (est_musica_oculta) {
+        Vector2 mm = GetMousePosition();
+        if (mm.y > 110 || mm.x < x - 20) return;
+    }
+#endif
     if (est_botao((Rectangle){x, 12, 84, 34}, est_mudo ? "Ativar" : "Mutar", 16, est_mudo ? EST_VERMELHO : (Color){60, 50, 45, 255}))
         est_mutar_musica();
-    if (est_botao_ex((Rectangle){x + 90, 12, 104, 34}, "Próxima >>", 16, (Color){60, 50, 45, 255}, est_mus_n > 0))
+    if (est_botao_ex((Rectangle){x + 90, 12, 104, 34}, "Próxima >>", 16, (Color){60, 50, 45, 255}, est_mus_n > 0 && !est_musica_suspensa))
         est_passar_musica();
 #ifdef TRUCO_TOQUE
     /* celular: não há tecla ESC; este botão faz o mesmo que ESC (pausa / voltar) */
@@ -498,7 +523,8 @@ static void est_controles_musica(void) {
         ToggleFullscreen();
 #endif
     char linha[340];
-    if (est_mus_n == 0)            snprintf(linha, sizeof linha, "Sem musicas (pasta musicas/)");
+    if (est_musica_suspensa)       snprintf(linha, sizeof linha, "Créditos");
+    else if (est_mus_n == 0)       snprintf(linha, sizeof linha, "Sem musicas (pasta musicas/)");
     else if (est_musica_carregada) snprintf(linha, sizeof linha, "Tocando: %s", est_mus_nome[est_ultima]);
     else                           snprintf(linha, sizeof linha, "Sem som");
     BeginScissorMode((int)x - 4, 50, 290, 24);

@@ -26,7 +26,7 @@ android {
     }
 
     // músicas já são comprimidas: não comprimir de novo (abre mais rápido)
-    androidResources { noCompress += ['mp3', 'ogg', 'wav', 'png', 'ttf'] }
+    androidResources { noCompress += ['mp3', 'ogg', 'wav', 'png', 'ttf', 'dat'] }
 
     buildTypes {
         release {

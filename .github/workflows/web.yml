@@ -31,7 +31,8 @@ jobs:
         run: |
           rm -rf site pacote && mkdir -p site pacote
           cp -r app/src/main/assets/. pacote/
-          rm -rf pacote/musicas && cp -r web/musicas pacote/musicas   # músicas menores para o celular
+          rm -rf pacote/musicas && cp -r web/musicas pacote/musicas       # músicas menores para o celular
+          rm -rf pacote/creditos && cp -r web/creditos pacote/creditos   # vídeo dos créditos menor
           cd app/src/main/cpp/jogo
           emcc main.c -o ../../../../../site/index.html \
             -Os -DPLATFORM_WEB -I/tmp/raylib/src /tmp/raylib/src/libraylib.a \

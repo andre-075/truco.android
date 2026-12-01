@@ -10,6 +10,7 @@
 #include "estetica.h"   // música, fundos, fontes, botões e cartas
 #include "personagens.h" // personagens: ícones, fotos e falas
 #include "ui.h"         // telas: menu, mesa, VAR, mural, caderneta...
+#include "creditos.h"   // tela de créditos: toca o vídeo da pasta creditos/
 #include "baralho.h"
 #include "truco.h"
 #include "jogador.h"
@@ -146,6 +147,7 @@ int main(void) {
             case UI_MENU_COMO:      ui_como_jogar();                  break;
             case UI_MENU_MURAL:     ui_mural(NULL, 0, "Voltar");      break;
             case UI_MENU_CADERNETA: ui_caderneta(CADERNETA);          break;
+            case UI_MENU_CREDITOS:  ui_creditos();                    break;
             case UI_MENU_SAIR:      sair = 1;                         break;
         }
     }

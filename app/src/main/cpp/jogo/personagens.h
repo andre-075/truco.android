@@ -13,7 +13,7 @@
 #include "fila.h"
 #include "estetica.h"
 
-#define PERS_N 8
+#define PERS_N 10
 
 /* Tipos de fala (cada personagem tem um áudio para cada um) */
 enum { PERS_FRASE, PERS_PEDIR, PERS_RETRUCO, PERS_ACEITAR, PERS_RECUSAR, PERS_NFALAS };
@@ -41,6 +41,8 @@ static tp_personagem pers[PERS_N] = {
     {"scooby",    "Scooby-Doo",      "Scooby"},
     {"xaropinho", "Xaropinho",       "Xaropinho"},
     {"malevola",  "Malévola",        "Malévola"},
+    {"hatsune",   "Hatsune Miku",    "Miku"},
+    {"soussa",    "Soussa",          "Soussa"},
 };
 static const char *pers_arquivo[PERS_NFALAS] = {"frase", "pedir", "retruco", "aceitar", "recusar"};
 

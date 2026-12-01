@@ -967,13 +967,29 @@ static void ui_nome_personagem(const char *titulo, const char *dica, char *buf, 
         }
 #endif
         est_texto_neg_centro("Escolha o seu personagem", p.x + p.width / 2, p.y + (EST_RETRATO ? 196 : 172), 22, EST_CREME);
-        float is = EST_RETRATO ? 140 : 104, gap = 18, y0 = p.y + (EST_RETRATO ? 246 : 214);
-        const int linha1 = EST_RETRATO ? 4 : 6; /* ícones da 1ª linha (o resto vai embaixo, centralizado) */
+        /* Grade dos ícones: as linhas se dividem por igual e o tamanho do ícone encolhe sozinho
+         * se entrarem mais personagens (cada linha fica centralizada no painel). */
+        const int maxcol = EST_RETRATO ? 4 : 6;
+        int filas = (PERS_N + maxcol - 1) / maxcol;
+        int nfila[16], ini[16];
+        for (int f = 0, visto = 0; f < filas; f++) {
+            nfila[f] = PERS_N / filas + (f < PERS_N % filas ? 1 : 0);
+            ini[f] = visto;
+            visto += nfila[f];
+        }
+        float gap = 18, y0 = p.y + (EST_RETRATO ? 246 : 214);
+        float livre = (p.y + p.height - 130) - y0;              /* até o nome e o botão Confirmar */
+        float is = EST_RETRATO ? 140.0f : 104.0f;
+        float cabeL = (p.width - 24 - (nfila[0] - 1) * gap) / nfila[0];
+        float cabeA = (livre - filas * 52) / filas;   /* 52 = espaço do nome embaixo de cada ícone */
+        if (is > cabeL) is = cabeL;
+        if (is > cabeA) is = cabeA;
+        if (is < 48) is = 48;
         Vector2 m = GetMousePosition();
         for (int i = 0; i < PERS_N; i++) {
-            int fila = i < linha1 ? 0 : 1;
-            int nl = fila == 0 ? (PERS_N < linha1 ? PERS_N : linha1) : PERS_N - linha1; /* quantos na linha */
-            int col = fila == 0 ? i : i - linha1;
+            int fila = 0;
+            while (fila + 1 < filas && i >= ini[fila + 1]) fila++;
+            int nl = nfila[fila], col = i - ini[fila];          /* quantos na linha e a coluna */
             float x0 = p.x + (p.width - (nl * is + (nl - 1) * gap)) / 2;
             Rectangle r = {x0 + col * (is + gap), y0 + fila * (is + 52), is, is};
             int sel = (*personagem == i), uso = ocupados[i] != 0;
@@ -1099,7 +1115,8 @@ static int ui_skill_check(void) {
 #define UI_MENU_COMO 2
 #define UI_MENU_MURAL 3
 #define UI_MENU_CADERNETA 4
-#define UI_MENU_SAIR 5
+#define UI_MENU_CREDITOS 5
+#define UI_MENU_SAIR 6
 
 /* Tela inicial: fundo = foto do Bar do Pato. O único jeito de fechar o jogo é o botão "Sair do jogo"
  * (o ESC foi desativado em main.c) - ou o X da janela. */
@@ -1109,20 +1126,20 @@ static int ui_menu_principal(void) {
     while (!sel) {
         ui_esc_pedido = 0; /* na página inicial o ESC não faz nada */
         est_begin();
-        Rectangle p = EST_RETRATO ? (Rectangle){(EST_LARGURA - 420) / 2.0f, (EST_ALTURA - 580) / 2.0f, 420, 580}
-                                  : (Rectangle){60, 70, 420, 580};
+        Rectangle p = EST_RETRATO ? (Rectangle){(EST_LARGURA - 420) / 2.0f, (EST_ALTURA - 608) / 2.0f, 420, 608}
+                                  : (Rectangle){60, 70, 420, 608};
         est_painel(p);
         float cx = p.x + p.width / 2;
         est_texto_neg_centro("TRUCO", cx, p.y + 22, 88, EST_AMARELO);
         est_texto_centro("Bar do Pato", cx, p.y + 122, 30, EST_CREME);
-        const char *rot[5] = {"Iniciar jogo", "O que é Truco?", "Mural", "Caderneta", "Sair do jogo"};
-        for (int i = 0; i < 5; i++) {
+        const char *rot[6] = {"Iniciar jogo", "O que é Truco?", "Mural", "Caderneta", "Créditos", "Sair do jogo"};
+        for (int i = 0; i < 6; i++) {
             Color c = (Color){70, 58, 50, 255};
             if (i == 0) c = EST_VERDE;
-            if (i == 4) c = EST_VERMELHO;
-            if (est_botao((Rectangle){p.x + 40, p.y + 190 + i * 72, p.width - 80, 56}, rot[i], 24, c)) sel = i + 1;
+            if (i == 5) c = EST_VERMELHO;
+            if (est_botao((Rectangle){p.x + 40, p.y + 178 + i * 64, p.width - 80, 50}, rot[i], 24, c)) sel = i + 1;
         }
-        est_texto_centro("Música: botões no canto superior direito", cx, p.y + p.height - 30, 14, EST_CINZA);
+        est_texto_centro("Música: botões no canto superior direito", cx, p.y + p.height - 28, 14, EST_CINZA);
         est_end();
     }
     return sel;
