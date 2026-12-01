@@ -195,7 +195,7 @@ static void jogar_online(ArvAVL *CADERNETA) {
     }
 
     /* ESC daqui em diante volta para a página inicial e desliga a rede */
-    if (setjmp(ui_voltar_menu) != 0) {
+    if (UI_SETJMP(ui_voltar_menu) != 0) {
         ui_voltar_armado = 0;
         est_em_esc = 0;
         rede_on = 0;

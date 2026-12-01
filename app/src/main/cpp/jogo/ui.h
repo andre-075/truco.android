@@ -128,7 +128,17 @@ static int ui_lugar_da_dupla(tp_fila *f, int dupla) {
 }
 
 /* Volta para a página inicial de qualquer lugar do jogo (ESC, "Sair", queda de conexão) */
+/* No Windows (MinGW) o longjmp comum tenta "desenrolar" a pilha e pode derrubar o jogo ao sair da partida;
+ * os builtins do GCC só restauram a pilha, sem desenrolar. */
+#if defined(_WIN32) && defined(__GNUC__)
+static void *ui_voltar_menu[5];
+#define UI_SETJMP(b)  __builtin_setjmp(b)
+#define UI_LONGJMP(b) __builtin_longjmp((b), 1)
+#else
 static jmp_buf ui_voltar_menu;
+#define UI_SETJMP(b)  setjmp(b)
+#define UI_LONGJMP(b) longjmp((b), 1)
+#endif
 static int ui_voltar_armado = 0;
 
 /* Quem deve responder a pergunta da vez (-1 = o jogador da vez). truco.h ajusta antes de perguntar. */
@@ -772,7 +782,7 @@ static void ui_rede_abortar(void) {
     rede_fechar();
     est_capitaliza(quem, quem, sizeof quem);
     ui_aviso("%s saiu da partida.\nSem os quatro na mesa o jogo não tem como continuar.", quem);
-    if (ui_voltar_armado) longjmp(ui_voltar_menu, 1);
+    if (ui_voltar_armado) UI_LONGJMP(ui_voltar_menu);
 }
 
 /* Escolher uma carta da mão clicando nela (ou digitando 1, 2, 3). Retorna 0..n-1, ou -1 se cancelar. */
@@ -839,6 +849,57 @@ static int ui_escolha_carta(const char *titulo, int permiteCancelar) {
 /* ===================================================================== */
 /*        TURNO (arrastar carta / TRUCO / ROUBAR), QUEBRA DA MESA        */
 /* ===================================================================== */
+/* Mostra um jogador: nome na tela por 2 segundos e depois a mão dele (cartas abertas) por 3 segundos. */
+static void ui_preview_jogador(const tp_jogador *j) {
+    char nm[60];
+    est_capitaliza(j->nome, nm, sizeof nm);
+    int antes = g_ui.esconderMao;
+    g_ui.esconderMao = 1; /* a mão desenhada embaixo fica virada */
+    double ini = GetTime();
+    while (GetTime() - ini < 5.0) {
+        double t = GetTime() - ini;
+        int mostra = (t >= 2.0);
+        est_begin();
+        ui_desenha_jogo(0);
+        float pw = EST_RETRATO ? EST_LARGURA - 40.0f : 560.0f, ph = mostra ? 290 : 170;
+        Rectangle pn = {(EST_LARGURA - pw) / 2, (EST_ALTURA - ph) / 2 - 30, pw, ph};
+        est_painel(pn);
+        float cx = pn.x + pn.width / 2;
+        est_texto_neg_centro(nm, cx, pn.y + 18, 54, EST_AMARELO);
+        char tt[60];
+        snprintf(tt, sizeof tt, "Dupla %d", j->dupla);
+        est_texto_centro(tt, cx, pn.y + 84, 20, EST_CINZA);
+        if (!mostra) {
+            est_texto_centro("Prepare-se para ver a sua mão...", cx, pn.y + 118, 20, EST_CREME);
+        } else {
+            int n = j->cartasRestantes < 3 ? j->cartasRestantes : 3;
+            for (int k = 0; k < n; k++) {
+                Rectangle r = {cx - (n * 96 - 12) / 2.0f + k * 96, pn.y + 116, 84, 122};
+                est_carta(r, j->mao[k], 0);
+                if (g_ui.manilha && j->mao[k].numero == g_ui.manilha->numero) ui_badge_manilha(r);
+            }
+            snprintf(tt, sizeof tt, "%d", 5 - (int)t > 0 ? 5 - (int)t : 1);
+            est_texto_centro(tt, pn.x + pn.width - 24, pn.y + 12, 20, EST_CINZA);
+        }
+        est_end();
+    }
+    g_ui.esconderMao = antes;
+}
+
+/* Truco no modo offline: mostra a mão de quem vai responder (o primeiro jogador da dupla na fila). */
+static void ui_preview_resposta(tp_fila *f, int dupla) {
+#ifdef TRUCO_REDE
+    if (rede_on) return;
+#endif
+    if (!f) return;
+    tp_fila c = *f;
+    tp_jogador j;
+    while (!filaVazia(&c)) {
+        removeFila(&c, &j);
+        if (j.dupla == dupla) { ui_preview_jogador(&j); return; }
+    }
+}
+
 /* Espera o jogador da vez agir. Devolve UI_ACAO_CARTA (índice em *carta), UI_ACAO_TRUCO ou UI_ACAO_ROUBAR. */
 static int ui_turno(int podeTruco, const char *rotuloTruco, int *carta) {
     g_ui.podeTruco = podeTruco;
@@ -887,6 +948,26 @@ static int ui_turno(int podeTruco, const char *rotuloTruco, int *carta) {
         }
     }
 #endif
+    /* Modo offline (todos no mesmo aparelho): no começo de cada mão, um jogador por vez: aparece o NOME
+     * (2 segundos) e depois a MÃO dele (3 segundos). Só então começa a jogada. */
+    if (g_ui.fila && !filaVazia(g_ui.fila)) {
+        static unsigned chaveAnterior = 0;
+        tp_jogador js[4];
+        int nj = 0, todos3 = 1;
+        unsigned chave = 7u;
+        tp_fila c = *g_ui.fila;
+        while (!filaVazia(&c) && nj < 4) {
+            removeFila(&c, &js[nj]);
+            if (js[nj].cartasRestantes != 3) todos3 = 0;
+            for (int k = 0; k < js[nj].cartasRestantes && k < 3; k++)
+                chave = chave * 33u + (unsigned char)js[nj].mao[k].numero * 7u + (unsigned char)js[nj].mao[k].naipe;
+            nj++;
+        }
+        if (todos3 && nj == 4 && chave != chaveAnterior) {
+            chaveAnterior = chave;
+            for (int i = 0; i < 4; i++) ui_preview_jogador(&js[i]);
+        }
+    }
     for (;;) {
         char nome[60], t[200];
         tp_jogador vez;
@@ -1013,7 +1094,7 @@ static void ui_pausa(void) {
         if (sel == 3) confirmar = 1;
         if (sel == 11) confirmar = 0;
         if (sel == 10) {
-            if (ui_voltar_armado) longjmp(ui_voltar_menu, 1);
+            if (ui_voltar_armado) UI_LONGJMP(ui_voltar_menu);
             return;
         }
     }
@@ -1032,7 +1113,7 @@ static int ui_esc_sair(void) { /* a tela chama isto a cada frame: 1 se o ESC foi
 
 static void ui_esc_jogo(void) {
     if (ui_voltar_armado == 1 && g_ui.ativo) ui_pausa();
-    else if (ui_voltar_armado == 2) longjmp(ui_voltar_menu, 1);
+    else if (ui_voltar_armado == 2) UI_LONGJMP(ui_voltar_menu);
     else if (!ui_voltar_armado) ui_esc_pedido = 1;
 }
 
@@ -1284,7 +1365,7 @@ static void ui_arco(float cx, float cy, float r0, float r1, float a0, float a1, 
 
 static int ui_skill_check_local(void) {
     int rapido = rand() % 2;
-    float vel = rapido ? 640.0f + (float)(rand() % 100) : 400.0f + (float)(rand() % 80); /* graus por segundo */
+    float vel = rapido ? 500.0f + (float)(rand() % 100) : 380.0f + (float)(rand() % 60); /* graus por segundo */
     float larg = rapido ? 26.0f : 30.0f;                                /* zona amarela mais estreita = mais difícil */
     float ini = (float)(rand() % 360);                                  /* onde começa a zona amarela */
     float a0 = ini - vel * (0.55f + 0.45f * ((float)rand() / RAND_MAX));  /* a agulha começa antes da zona (pouco tempo para reagir) */

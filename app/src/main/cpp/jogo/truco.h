@@ -176,6 +176,7 @@ void respostaTruco(tp_truco* t, int dupla, int placar[], tp_fila *Jogadores, Arv
         ops[n++] = aumentar;
     }
 
+    ui_preview_resposta(Jogadores, dupla); //offline: nome (2 s) e mão (3 s) de quem vai responder
     g_ui.esconderMao = 1; //enquanto a dupla responde, as cartas do jogador da vez ficam viradas para baixo
     //No online, quem responde pelos dois é o primeiro jogador da dupla na ordem da fila (igual nos 4 aparelhos)
     ui_lugar_resposta = ui_lugar_da_dupla(Jogadores, dupla);

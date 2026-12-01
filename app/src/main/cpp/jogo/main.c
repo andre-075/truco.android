@@ -73,7 +73,7 @@ static void jogar(ArvAVL *CADERNETA) {
 
     // ESC durante o cadastro (nome/personagem) volta para a página inicial; ESC durante a partida
     // abre o menu de pausa e "Sair para a página inicial" também cai aqui:
-    if (setjmp(ui_voltar_menu) != 0) {
+    if (UI_SETJMP(ui_voltar_menu) != 0) {
         ui_voltar_armado = 0;
         est_em_esc = 0; // o longjmp saiu de dentro do tratamento do ESC
         if (g_listaVAR_atual) { libera_listad(g_listaVAR_atual); g_listaVAR_atual = NULL; }
