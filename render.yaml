@@ -1,12 +1,17 @@
-# Receita para o Render criar o servidor de salas sozinho.
-# No Render: New > Blueprint > escolha este repositorio. Ou New > Web Service e aponte a
-# pasta "servidor" com o comando "node servidor.js".
+# Receita para o Render subir o servidor de salas do Truco sozinho.
+#
+# Jeito mais fácil:  New +  >  Blueprint  >  escolha o repositório truco.android.
+# Na mão:            New +  >  Web Service  >  escolha o repositório e use:
+#                      Root Directory: (deixe vazio)
+#                      Build Command:  (deixe vazio)
+#                      Start Command:  node servidor/servidor.js
+#                      Instance Type:  Free
+# O servidor não tem nenhuma dependência: é Node puro, não precisa instalar nada.
 services:
   - type: web
     name: truco-salas
     runtime: node
     plan: free
-    rootDir: servidor
-    buildCommand: ""
-    startCommand: node servidor.js
+    buildCommand: npm --version
+    startCommand: node servidor/servidor.js
     healthCheckPath: /

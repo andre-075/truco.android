@@ -1,0 +1,8 @@
+{
+  "name": "truco-online",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Servidor de salas do Truco (o codigo esta na pasta servidor/)",
+  "scripts": { "start": "node servidor/servidor.js" },
+  "engines": { "node": ">=18" }
+}
