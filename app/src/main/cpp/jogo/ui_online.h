@@ -210,24 +210,35 @@ static void jogar_online(ArvAVL *CADERNETA) {
                        "Digite o seu nome e escolha o seu personagem. Depois você vai para a sala de espera.",
                        nome, 40, &meuPers, ocupados);
 
-    /* ---- conectar ---- */
+    /* ---- conectar ----
+     * O servidor grátis do Render dorme quando ninguém joga. Enquanto acorda (30 a 60 segundos) ele
+     * recusa a conexão, então o jogo continua tentando de 2 em 2 segundos por até 100 segundos. */
     rede_conectar();
-    double t0 = GetTime();
+    double t0 = GetTime(), proxima = 0;
+    int tentativas = 1;
     for (;;) {
         int e = rede_estado();
+        double dec = GetTime() - t0;
         if (e == 1) break;
-        if (e == 2 || e == 3 || GetTime() - t0 > 25.0) {
+        if (e == 2 && proxima == 0) proxima = GetTime() + 2.0; /* caiu: marca a próxima tentativa */
+        if (e == 2 && GetTime() >= proxima && dec <= 100.0) {
+            rede_fechar();
+            rede_conectar();
+            proxima = 0;
+            tentativas++;
+        } else if (e == 3 || dec > 100.0) {
             ui_voltar_armado = 0;
             ui_on_recado("Sem conexão",
                          e == 3 ? "Esta versão não tem um servidor configurado. Avise quem montou o jogo."
-                                : "Não consegui falar com o servidor do Truco.\n\nEle pode estar dormindo: tente de novo daqui a um minuto.");
+                                : "Não consegui falar com o servidor do Truco depois de 100 segundos.\n\nConfira se o servidor está no ar no Render e tente de novo.");
             rede_fechar();
             ui_reset_jogo();
             return;
         }
-        char t[120];
-        snprintf(t, sizeof t, "Conectando ao servidor...%s", (GetTime() - t0 > 8) ? "\n\nEstá demorando: o servidor grátis\ndorme quando ninguém joga e leva\nuns 40 segundos para acordar." : "");
-        Rectangle p = ui_on_painel(EST_RETRATO ? 380 : 300);
+        char t[200];
+        if (dec < 6) snprintf(t, sizeof t, "Conectando ao servidor...");
+        else snprintf(t, sizeof t, "Acordando o servidor...\n\nO servidor grátis dorme quando ninguém joga e leva até 1 minuto para acordar. Pode esperar: o jogo continua tentando.\n\nTentativa %d  (%d s)", tentativas, (int)dec);
+        Rectangle p = ui_on_painel(EST_RETRATO ? 420 : 340);
         est_begin();
         est_painel(p);
         est_texto_neg_centro("Truco online", p.x + p.width / 2, p.y + 24, 32, EST_AMARELO);
