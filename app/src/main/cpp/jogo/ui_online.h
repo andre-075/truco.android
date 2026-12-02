@@ -128,7 +128,7 @@ static int ui_on_sala(void) {
         est_painel(p);
         est_texto_neg_centro("Sala", cx, p.y + 18, 28, EST_CREME);
         est_texto_neg_centro(rede_sala[0] ? rede_sala : "....", cx, p.y + 52, 72, EST_AMARELO);
-        est_texto_centro("Diga o nome da sala (e a senha) aos amigos.", cx, p.y + 136, 18, EST_CINZA);
+        est_texto_centro("Passe esse código (e a senha) para os seus amigos.", cx, p.y + 136, 18, EST_CINZA);
 
         for (int i = 0; i < REDE_LUGARES; i++) {
             Rectangle r = {p.x + 40, p.y + 176 + i * 76, p.width - 80, 64};
@@ -173,7 +173,7 @@ static int ui_on_sala(void) {
 /*                       A partida online                              */
 /* ------------------------------------------------------------------ */
 static void jogar_online(ArvAVL *CADERNETA) {
-    char nome[50] = "", cod[8] = "";
+    char nome[50] = "", cod[16] = "";
     int meuPers = -1;
     char ocupados[PERS_N];
     memset(ocupados, 0, sizeof ocupados);
@@ -185,13 +185,12 @@ static void jogar_online(ArvAVL *CADERNETA) {
 
     int modo = ui_on_inicio();
     if (!modo) return;
-    char senha[10] = "";
-    if (modo == 1) {
-        if (!ui_on_pede_texto("Criar sala", "Invente o nome da sala (3 a 8 letras ou números).", "Próximo", cod, 3, 8)) return;
-        if (!ui_on_pede_texto("Senha da sala", "Escolha uma senha (até 8) ou deixe vazio.", "Pronto", senha, 0, 8)) return;
+    char senha[16] = "";
+    if (modo == 1) { /* o código da sala vem do servidor; aqui só se escolhe a senha */
+        if (!ui_on_pede_texto("Senha da sala", "Escolha uma senha de até 8 (ou deixe vazio para a sala não ter senha).", "Criar a sala", senha, 0, 8)) return;
     } else {
-        if (!ui_on_pede_texto("Entrar em uma sala", "Digite o nome da sala que o dono criou.", "Próximo", cod, 3, 8)) return;
-        if (!ui_on_pede_texto("Senha da sala", "Digite a senha (vazio se não tem).", "Entrar", senha, 0, 8)) return;
+        if (!ui_on_pede_texto("Entrar em uma sala", "Digite o código de 4 letras que o dono da sala passou.", "Próximo", cod, 4, 4)) return;
+        if (!ui_on_pede_texto("Senha da sala", "Digite a senha da sala (vazio se ela não tem senha).", "Entrar", senha, 0, 8)) return;
     }
 
     /* ESC daqui em diante volta para a página inicial e desliga a rede */
@@ -236,8 +235,29 @@ static void jogar_online(ArvAVL *CADERNETA) {
         est_end();
     }
 
+    /* ---- confere se o servidor é o novo (o antigo não entende senha e trocaria os nomes) ---- */
+    rede_enviar("ver|2");
+    double tv = GetTime();
+    while (rede_versao < 2) {
+        rede_bombear();
+        if (rede_estado() != 1 || GetTime() - tv > 4.0) {
+            ui_voltar_armado = 0;
+            ui_on_recado("Servidor desatualizado",
+                         "O servidor do Truco está rodando uma versão antiga e não entende as salas com senha.\n\nAtualize o servidor (Deploy) e tente de novo.");
+            rede_fechar();
+            ui_reset_jogo();
+            return;
+        }
+        Rectangle pv = ui_on_painel(EST_RETRATO ? 380 : 300);
+        est_begin();
+        est_painel(pv);
+        est_texto_neg_centro("Truco online", pv.x + pv.width / 2, pv.y + 24, 32, EST_AMARELO);
+        est_quebra("Falando com o servidor...", pv.x + 30, pv.y + 86, pv.width - 60, 19, EST_CREME, 1);
+        est_end();
+    }
+
     char msg[160];
-    if (modo == 1) snprintf(msg, sizeof msg, "criar|%s|%s|%s|%d", cod, senha, nome, meuPers);
+    if (modo == 1) snprintf(msg, sizeof msg, "criar|%s|%s|%d", senha, nome, meuPers);
     else           snprintf(msg, sizeof msg, "entrar|%s|%s|%s|%d", cod, senha, nome, meuPers);
     rede_enviar(msg);
 

@@ -204,6 +204,7 @@ static int  rede_lobby_n = 0;
 static int  rede_comecou = 0;
 static unsigned int rede_semente_jogo = 0;
 static char rede_erro[120] = "";
+static int  rede_versao = 0; /* versao do servidor (resposta de "ver") */
 
 static void rede_zera(void) {
     rede_fila_n = 0;
@@ -211,6 +212,7 @@ static void rede_zera(void) {
     rede_caiu = 0;
     rede_erro[0] = 0;
     rede_sala[0] = 0;
+    rede_versao = 0;
     rede_lobby_n = 0;
     rede_caiu_nome[0] = 0;
     for (int i = 0; i < REDE_LUGARES; i++) { rede_lobby[i][0] = 0; rede_lobby_pers[i] = -1; }
@@ -235,7 +237,9 @@ static void rede_bombear(void) {
         int n = rede_partes(buf, c, 12);
         if (n < 1) continue;
 
-        if (!strcmp(c[0], "sala") && n >= 3) {
+        if (!strcmp(c[0], "ver") && n >= 2) {
+            rede_versao = atoi(c[1]);
+        } else if (!strcmp(c[0], "sala") && n >= 3) {
             snprintf(rede_sala, sizeof rede_sala, "%s", c[1]);
             rede_lugar = atoi(c[2]);
         } else if (!strcmp(c[0], "lobby") && n >= 2) {

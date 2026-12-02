@@ -11,11 +11,12 @@
  * mesma ordem, eles chegam exatamente no mesmo resultado. É o que se chama de "passo travado".
  *
  * Mensagens (texto puro, campos separados por |):
- *   do jogador:  criar|CODIGO|senha|nome|personagem
+ *   do jogador:  criar|senha|nome|personagem   (o servidor sorteia o código da sala)
  *                entrar|CODIGO|senha|nome|personagem
  *                pers|n                       (trocou de personagem na sala de espera)
  *                comecar|semente              (só o dono da sala)
  *                a|tipo|v1|v2                 (uma jogada)
+ *                ver                          (responde ver|2: serve para o jogo saber se o servidor é novo)
  *                ping
  *   do servidor: sala|CODIGO|lugar
  *                lobby|quantos|nome,pers|nome,pers|...
@@ -182,15 +183,14 @@ function trata(jog, linha) {
 
   if (cmd === 'ping') { manda(jog, 'pong'); return; }
 
+  if (cmd === 'ver') { manda(jog, 'ver|2'); return; }
+
   if (cmd === 'criar') {
     if (jog.sala) return manda(jog, 'erro|Você já está em uma sala');
-    const cod = limpa(c[1], 8).toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (cod.length < 3) return manda(jog, 'erro|Nome de sala inválido (3 a 8 letras ou números).');
-    if (salas.has(cod)) return manda(jog, 'erro|Já existe uma sala com esse nome. Escolha outro.');
-    const sala = { codigo: cod, senha: limpa(c[2], 8), jogadores: new Array(LUGARES).fill(null), comecou: false, visto: Date.now() };
+    const sala = { codigo: novoCodigo(), senha: limpa(c[1], 8), jogadores: new Array(LUGARES).fill(null), comecou: false, visto: Date.now() };
     salas.set(sala.codigo, sala);
-    jog.nome = limpa(c[3], 20) || 'Jogador';
-    jog.pers = parseInt(c[4], 10);
+    jog.nome = limpa(c[2], 20) || 'Jogador';
+    jog.pers = parseInt(c[3], 10);
     if (!Number.isInteger(jog.pers)) jog.pers = -1;
     entra(sala, jog);
     manda(jog, 'sala|' + sala.codigo + '|0');
