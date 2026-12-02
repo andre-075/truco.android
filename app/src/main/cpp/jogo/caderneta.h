@@ -49,6 +49,7 @@ void salvarCaderneta(ArvAVL *Caderneta){
     percorretd(Caderneta, arquivo); //percorre todos os nos da arvore/ caderneta, salvando-os no disco
 
     fclose(arquivo);
+    est_dados_salvos(); //navegador: guarda no armazenamento do navegador
 }
 
 //OBS: a consulta à caderneta (busca por nome + lista completa) agora é a tela ui_caderneta(), em ui.h

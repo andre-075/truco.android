@@ -39,9 +39,23 @@ static const char *est_dados(const char *nome) {
     static char cam[600];
 #ifdef TRUCO_ANDROID
     snprintf(cam, sizeof cam, "%s/%s", GetAndroidApp()->activity->internalDataPath, nome);
+#elif defined(TRUCO_WEB)
+    snprintf(cam, sizeof cam, "/dados/%s", nome); /* pasta guardada no navegador (IndexedDB): sobrevive a recarregar a página */
 #else
     snprintf(cam, sizeof cam, "%s", nome);
 #endif
     return cam;
 }
+
+/* Depois de gravar mural.txt / caderneta.txt: no navegador, manda os arquivos para o armazenamento do navegador. */
+#ifdef TRUCO_WEB
+EM_JS(void, est_dados_salvos, (void), {
+    try {
+        var fs = (typeof FS !== 'undefined') ? FS : Module.FS;
+        if (Module.dadosPronto && fs) fs.syncfs(false, function (e) { if (e) console.warn('syncfs', e); });
+    } catch (e) { console.warn(e); }
+});
+#else
+#define est_dados_salvos() ((void)0)
+#endif
 #endif

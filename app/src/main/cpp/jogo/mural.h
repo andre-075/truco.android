@@ -64,6 +64,7 @@ void salvarMural (tp_mural mural){
     }
     
     fclose(arquivo);
+    est_dados_salvos(); //navegador: guarda no armazenamento do navegador
 }
 
 int buscarFregues (tp_mural *mural, char nome[]){

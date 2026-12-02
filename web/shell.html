@@ -47,6 +47,17 @@
       if (m) document.getElementById('prog').style.width = (100*m[1]/m[2]) + '%';
       if (s) document.getElementById('msg').textContent = s;
     },
+    /* mural.txt e caderneta.txt ficam na pasta /dados, guardada no IndexedDB do navegador (IDBFS).
+     * O jogo só começa depois de carregar o que já estava guardado. */
+    preRun: [function(){
+      try {
+        var fs = (typeof FS !== 'undefined') ? FS : Module.FS;
+        fs.mkdir('/dados');
+        fs.mount(fs.filesystems.IDBFS || IDBFS, {}, '/dados');
+        Module.addRunDependency('dados');
+        fs.syncfs(true, function(err){ if (err) console.warn('syncfs', err); Module.dadosPronto = true; Module.removeRunDependency('dados'); });
+      } catch (e) { console.warn('dados nao persistem:', e); }
+    }],
     postRun: [function(){ setTimeout(function(){ document.getElementById('carga').style.display='none'; }, 600); }]
   };
   window.onerror = function(m){ document.getElementById('msg').textContent = 'Erro: ' + m; };
