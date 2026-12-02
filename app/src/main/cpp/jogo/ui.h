@@ -1391,8 +1391,15 @@ static int ui_skill_check_local(void) {
                 /* vale o que o jogador estava VENDO na hora do toque (a posição do frame anterior), com uma folga
                  * mínima de 2 graus (a espessura da agulha). A agulha para onde o jogador a viu. */
                 const float tol = 2.0f;
-                if (apertou) { ang = antes; resultado = (antes >= ini - tol && antes <= ini + larg + tol) ? 1 : 0; tfim = t; }
-                else if (ang > ini + larg + tol) { resultado = 0; tfim = t; } /* a agulha passou direto */
+                if (apertou) {
+                    /* a agulha dá voltas sem parar: só termina quando a pessoa aperta (acertou ou errou).
+                     * A distância até o começo da zona é medida dentro da volta (0 a 360 graus). */
+                    float d = fmodf(antes - ini, 360.0f);
+                    if (d < 0) d += 360.0f;
+                    ang = antes;
+                    resultado = (d <= larg + tol || d >= 360.0f - tol) ? 1 : 0;
+                    tfim = t;
+                }
             }
         }
         Rectangle p = EST_RETRATO ? (Rectangle){(EST_LARGURA - 500) / 2.0f, (EST_ALTURA - 570) / 2.0f, 500, 570}
@@ -1402,7 +1409,7 @@ static int ui_skill_check_local(void) {
         ui_desenha_jogo(0);
         est_painel(p);
         est_texto_neg_centro("ROUBAR", cx, p.y + 12, 32, EST_AMARELO);
-        est_quebra("Alguém está de olho em você! Aperte ESPAÇO (ou clique) quando a agulha passar pela zona amarela.",
+        est_quebra("Alguém está de olho em você! A agulha gira até você apertar: ESPAÇO (ou clique) quando ela passar pela zona amarela.",
                    p.x + 30, p.y + 56, p.width - 60, 17, EST_CREME, 1);
         if (est_tex_skill_ok)
             DrawTexturePro(est_tex_skill, (Rectangle){0, 0, (float)est_tex_skill.width, (float)est_tex_skill.height},
