@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define MAX_MAOS 30 /* máximo de mãos guardadas de uma partida (para achar a mão mais cara) */
 #define arquivoMural est_dados("mural.txt")
 
 /*OBS PRA ANDREZINGAMEPLAYS (apague depois): o mural precisa de:

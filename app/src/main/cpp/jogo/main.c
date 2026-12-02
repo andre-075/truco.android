@@ -37,7 +37,9 @@ static int partida(ArvAVL *CADERNETA, tp_fila *JOGADORES) {
     int placar[2];
     inicializaPlacar(placar); // Zera a pontuação
 
-    int maoMaisCara = 0; // guarda o maior valor (1, 3, 6 ou 12) que uma mão chegou a valer
+    int valoresMao[MAX_MAOS]; // valoresMao[i] = quantos pontos valeu a mão de posição i
+    int duplasMao[MAX_MAOS];  // duplasMao[i]  = qual dupla (1 ou 2) ganhou essa mão
+    int totalMaos = 0;        // quantas mãos já foram jogadas (e a próxima posição livre dos vetores)
 
     g_ui.fila = JOGADORES;
     g_ui.placar = placar;
@@ -47,15 +49,30 @@ static int partida(ArvAVL *CADERNETA, tp_fila *JOGADORES) {
         MAOatual++; // inicializaMao deixa em -1: na primeira mão vira 0, e a mão exibida é MAOatual + 1 = 1
         int valorDaMao = 1;
 
+        int antes[2] = {placar[0], placar[1]}; // placar antes da mão, para saber quanto ela valeu e quem ganhou
+
         // Executa a mão (até 3 rodadas) e já salva cada rodada no listaVAR
         realizar_mao(JOGADORES, placar, listaVAR, MAOatual + 1, CADERNETA, &valorDaMao);
 
-        if (valorDaMao > maoMaisCara)
-            maoMaisCara = valorDaMao;
+        if (totalMaos < MAX_MAOS) { // guarda a mão para o mural (quanto valeu e quem ganhou)
+            int ganhos = (placar[0] - antes[0]) + (placar[1] - antes[1]); // só uma dupla pontua por mão
+            valoresMao[totalMaos] = ganhos > 0 ? ganhos : valorDaMao;
+            duplasMao[totalMaos] = (placar[0] > antes[0]) ? 1 : 2;
+            totalMaos++;
+        }
+    }
+
+    // Mão mais cara da partida: qual foi, quanto valeu e que dupla a ganhou (determinaMaoMaisCara em rodadas.h)
+    tp_mao_cara maoCara = {0, 0, 0};
+    int pos = determinaMaoMaisCara(valoresMao, totalMaos);
+    if (pos >= 0) {
+        maoCara.numero = pos + 1; // as posições começam em 0, mas as mãos são numeradas a partir de 1
+        maoCara.valor = valoresMao[pos];
+        maoCara.dupla = duplasMao[pos];
     }
 
     // Fim da partida: troca o fundo, mostra o VAR e o mural (veja ui_pos_partida em ui.h)
-    int resposta = ui_pos_partida(vencedorPartida(placar), placar, listaVAR, CADERNETA, maoMaisCara);
+    int resposta = ui_pos_partida(vencedorPartida(placar), placar, listaVAR, CADERNETA, maoCara);
 
     g_ui.placar = NULL; // 'placar' é local desta função
     g_ui.fila = NULL;
@@ -146,7 +163,7 @@ int main(void) {
         switch (ui_menu_principal()) {
             case UI_MENU_JOGAR:     jogar(CADERNETA);                 break;
             case UI_MENU_COMO:      ui_como_jogar();                  break;
-            case UI_MENU_MURAL:     ui_mural(NULL, 0, "Voltar");      break;
+            case UI_MENU_MURAL:     ui_mural(NULL, NULL, "Voltar");   break;
             case UI_MENU_CADERNETA: ui_caderneta(CADERNETA);          break;
             case UI_MENU_CREDITOS:  ui_creditos();                    break;
 #ifdef TRUCO_REDE

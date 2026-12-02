@@ -19,6 +19,13 @@
 #include "mural.h"
 #include "rede.h"
 
+/* A mão mais cara da partida: qual foi (1ª, 2ª...), quanto valeu e que dupla a ganhou */
+typedef struct {
+    int numero; /* 0 = nenhuma mão registrada */
+    int valor;
+    int dupla;
+} tp_mao_cara;
+
 /* Tudo o que a mesa precisa saber para se desenhar */
 typedef struct {
     int ativo;              /* 1 = existe uma partida acontecendo (desenha a mesa) */
@@ -1659,8 +1666,9 @@ static void ui_mural_lista(Rectangle r, const char *titulo, Color corTitulo, tp_
         est_texto_direita("Trucos", r.x + 460, hy, 14, EST_CINZA);
         est_texto_direita("Correu", r.x + 540, hy, 14, EST_CINZA);
     } else {
-        est_texto_direita("Correu / Trucos", r.x + 420, hy, 14, EST_CINZA);
-        est_texto_direita("Taxa", r.x + 540, hy, 14, EST_CINZA);
+        est_texto_direita("Recebidos", r.x + 378, hy, 14, EST_CINZA);
+        est_texto_direita("Corridas", r.x + 450, hy, 14, EST_CINZA);
+        est_texto_direita("Taxa", r.x + 552, hy, 14, EST_CINZA);
     }
     if (n == 0) {
         est_texto_centro("Nenhum freguês registrado ainda.", r.x + r.width / 2, r.y + 110, 18, EST_CINZA);
@@ -1681,7 +1689,7 @@ static void ui_mural_lista(Rectangle r, const char *titulo, Color corTitulo, tp_
             est_hover = 1;
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) *clicado = i;
         }
-        float taxa = v[i].trucos > 0 ? ((float)v[i].vezesCorridas / v[i].trucos) * 100.0f : 0.0f;
+        float taxa = v[i].trucos > 0 ? ((float)v[i].vezesCorridas / v[i].trucos) * 100.0f : -1.0f; /* -1 = nunca recebeu truco */
         char t[80], nome[110];
         Color cr = (i == 0) ? EST_AMARELO : EST_CREME;
         if (modo == 1 && i == 0 && v[i].vezesCorridas > 0) cr = (Color){240, 110, 90, 255};
@@ -1696,10 +1704,13 @@ static void ui_mural_lista(Rectangle r, const char *titulo, Color corTitulo, tp_
             snprintf(t, sizeof t, "%d", v[i].trucos);       est_texto_direita(t, r.x + 460, y + 4, 17, EST_CREME);
             snprintf(t, sizeof t, "%d", v[i].vezesCorridas); est_texto_direita(t, r.x + 540, y + 4, 17, EST_CREME);
         } else {
-            snprintf(t, sizeof t, "%d / %d", v[i].vezesCorridas, v[i].trucos);
-            est_texto_direita(t, r.x + 420, y + 4, 17, EST_CREME);
-            snprintf(t, sizeof t, "%.1f%%", taxa);
-            est_texto_direita(t, r.x + 540, y + 4, 17, (taxa >= 50.0f) ? (Color){240, 110, 90, 255} : EST_CREME);
+            snprintf(t, sizeof t, "%d", v[i].trucos);        est_texto_direita(t, r.x + 378, y + 4, 17, EST_CREME);
+            snprintf(t, sizeof t, "%d", v[i].vezesCorridas); est_texto_direita(t, r.x + 450, y + 4, 17, EST_CREME);
+            if (taxa < 0) est_texto_direita("--", r.x + 552, y + 4, 17, EST_CINZA); /* nunca recebeu pedido: não há taxa */
+            else {
+                snprintf(t, sizeof t, "%.1f%%", taxa);
+                est_texto_direita(t, r.x + 552, y + 4, 17, (taxa >= 50.0f) ? (Color){240, 110, 90, 255} : EST_CREME);
+            }
         }
     }
     if (n > vis) est_texto_centro("role o mouse para ver mais", r.x + r.width / 2, r.y + r.height - 22, 13, EST_CINZA);
@@ -1714,7 +1725,7 @@ static void ui_mural_recarrega(tp_mural *ranking, tp_mural *vergonha) {
 
 /* placar == NULL: mural geral (usado na tela inicial). Com placar: mural da partida que acabou.
  * Nas duas dá para selecionar um jogador (clicando no nome) e removê-lo, ou limpar o mural inteiro. */
-static void ui_mural(int *placar, int maoMaisCara, const char *rotuloSair) {
+static void ui_mural(int *placar, const tp_mao_cara *maoCara, const char *rotuloSair) {
     static tp_mural ranking, vergonha;
     ui_mural_recarrega(&ranking, &vergonha);
 
@@ -1736,15 +1747,15 @@ static void ui_mural(int *placar, int maoMaisCara, const char *rotuloSair) {
         est_painel(p);
         est_texto_neg_centro("MURAL", p.x + p.width / 2, p.y + 14, 40, EST_AMARELO);
         char tmp[200];
-        if (placar && EST_RETRATO) { /* em pé: duas linhas, senão não cabe */
+        if (placar) { /* mural da partida que acabou: placar e mão mais cara, em duas linhas */
             snprintf(tmp, sizeof tmp, "Placar final:  Dupla 1 [%d]  x  [%d] Dupla 2", placar[0], placar[1]);
-            est_texto_centro(tmp, p.x + p.width / 2, p.y + 62, 20, EST_CREME);
-            snprintf(tmp, sizeof tmp, "Mão mais cara da partida: %d ponto(s)", maoMaisCara);
+            est_texto_centro(tmp, p.x + p.width / 2, p.y + 58, EST_RETRATO ? 20 : 22, EST_CREME);
+            if (maoCara && maoCara->numero > 0)
+                snprintf(tmp, sizeof tmp, "Mão mais cara: a %dª, valeu %d ponto(s) e foi ganha pela Dupla %d",
+                         maoCara->numero, maoCara->valor, maoCara->dupla);
+            else
+                snprintf(tmp, sizeof tmp, "Nenhuma mão foi jogada.");
             est_texto_centro(tmp, p.x + p.width / 2, p.y + 88, 18, EST_CREME);
-        } else if (placar) {
-            snprintf(tmp, sizeof tmp, "Placar final:  Dupla 1 [%d]  x  [%d] Dupla 2     |     Mão mais cara da partida: %d ponto(s)",
-                     placar[0], placar[1], maoMaisCara);
-            est_texto_centro(tmp, p.x + p.width / 2, p.y + 70, 22, EST_CREME);
         } else {
             est_texto_centro("Ranking geral de todas as partidas jogadas no Bar do Pato", p.x + p.width / 2, p.y + (EST_RETRATO ? 66 : 70), EST_RETRATO ? 19 : 22, EST_CREME);
         }
@@ -1764,7 +1775,7 @@ static void ui_mural(int *placar, int maoMaisCara, const char *rotuloSair) {
         } else {
             est_texto_centro("Clique no nome de um jogador para selecioná-lo (e poder removê-lo do mural).", p.x + p.width / 2, p.y + (rt ? 890 : 486), 16, EST_CINZA);
         }
-        est_texto_centro("Mural da vergonha: quem mais corre do truco (corridas / trucos recebidos).", p.x + p.width / 2, p.y + (rt ? 914 : 510), 15, EST_CINZA);
+        est_texto_centro("Mural da vergonha: taxa de quem correu do truco (corridas ÷ trucos recebidos).", p.x + p.width / 2, p.y + (rt ? 914 : 510), 15, EST_CINZA);
         float by = p.y + p.height - 70;
         Rectangle bRem = rt ? (Rectangle){p.x + 24, by - 62, (p.width - 64) / 2, 50} : (Rectangle){p.x + 24, by, 270, 50};
         Rectangle bLim = rt ? (Rectangle){p.x + 40 + (p.width - 64) / 2, by - 62, (p.width - 64) / 2, 50} : (Rectangle){p.x + 310, by, 230, 50};
@@ -1909,7 +1920,7 @@ static void ui_banner_vitoria(int dupla, int *placar) {
 
 /* Depois que alguma dupla faz 12 pontos: a partida acabou, o fundo do jogo é trocado,
  * e aparecem o VAR e o MURAL. Retorna UI_POS_REVANCHE (jogar de novo) ou UI_POS_MENU. */
-static int ui_pos_partida(int dupla, int *placar, tp_listad *var, ArvAVL *cad, int maoMaisCara) {
+static int ui_pos_partida(int dupla, int *placar, tp_listad *var, ArvAVL *cad, tp_mao_cara maoCara) {
     g_ui.ativo = 0; /* a mesa sai de cena */
     g_ui.mesaQuebrada = 0;
     g_ui.animando = 0;
@@ -1917,13 +1928,13 @@ static int ui_pos_partida(int dupla, int *placar, tp_listad *var, ArvAVL *cad, i
     est_usar_fundo(EST_FUNDO_JOGO);
     ui_banner_vitoria(dupla, placar);
     ui_var(var, "Ver o Mural");
-    ui_mural(placar, maoMaisCara, "Continuar");
+    ui_mural(placar, &maoCara, "Continuar");
     const char *ops[5] = {"Jogar de novo (mesmos jogadores)", "Rever o VAR", "Rever o Mural", "Ver a Caderneta", "Voltar ao menu"};
     for (;;) {
         int e = ui_escolha("O que vocês querem fazer agora?", ops, 5);
         if (e == 0) return UI_POS_REVANCHE;
         if (e == 1) ui_var(var, "Voltar");
-        if (e == 2) ui_mural(placar, maoMaisCara, "Voltar");
+        if (e == 2) ui_mural(placar, &maoCara, "Voltar");
         if (e == 3) ui_caderneta(cad);
         if (e == 4) return UI_POS_MENU;
     }

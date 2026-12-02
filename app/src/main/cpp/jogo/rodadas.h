@@ -342,15 +342,17 @@ void realizar_mao(tp_fila *Jogadores, int placar[], tp_listad *listaVAR, int mao
 }
 
 int determinaMaoMaisCara(int valoresMao[], int quantidade) {
-    //Função que retorna a pontuação mais alta atingida pelas mãos da partida
-    int maior = 0;
+    //Função que retorna a POSIÇÃO (índice) da mão que valeu mais pontos na partida (-1 se nenhuma mão foi jogada)
+    int pos = -1, maior = 0;
 
-    for (int i = 0; i < quantidade; i++) { //Percorro o vetor com os valores das mãos, atualizando maior caso seguinte>anterior
-        if (valoresMao[i] > maior)
+    for (int i = 0; i < quantidade; i++) { //Percorro o vetor com os valores das mãos, guardando onde está o maior
+        if (valoresMao[i] > maior) {
             maior = valoresMao[i];
+            pos = i;
+        }
     }
-    
-    return maior;
+
+    return pos;
 }
 
 #endif
